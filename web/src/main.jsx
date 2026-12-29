@@ -17,7 +17,7 @@ const TABS = [["/app", "Picks", Target], ["/app/matches", "Matches", CalendarDay
 function Shell() {
   const { user } = useApp(), { pathname } = useLocation(), chat = pathname === "/app/ask" && user;
   return <><header className="top"><div className="in"><Link to="/app" className="brand"><Brand /></Link><nav className="nav row" style={{ gap: 2 }}>{TABS.map(([p, t]) => <NavLink key={p} to={p} end={p === "/app"}>{t}</NavLink>)}</nav>
-    {!user ? <Link className="pill" to="/join">Start free</Link> : user.plan !== "paid" || !user.active ? <Link className="pill" to="/app/plan">{user.active ? `${daysLeft(user.access_until)} free days left` : "See plans"}</Link> : <span />}</div></header>
+    {!user ? <Link className="pill" to="/join">Start free</Link> : user.admin ? <Link className="pill" to="/admin">Admin</Link> : user.plan !== "paid" || !user.active ? <Link className="pill" to="/app/plan">{user.active ? `${daysLeft(user.access_until)} free days left` : "See plans"}</Link> : <span />}</div></header>
     {chat ? <Outlet /> : <main className="main"><Outlet />{/^\/app(\/matches|\/match\/.*|\/record)?$/.test(pathname) && <Source />}</main>}
     <MySlip /><InstallBar /><nav className="tabs" aria-label="Main">{TABS.map(([p, t, I]) => <NavLink key={p} to={p} end={p === "/app"}><I size={21} aria-hidden="true" />{t}</NavLink>)}</nav></>;
 }
