@@ -1,0 +1,77 @@
+import type { FastifyInstance } from "fastify";
+import { z } from "zod";
+import { mustWorker } from "../auth.js";
+import { bets, getKv, dayOf, matches, nowIso, picks, setKv, slips } from "../db.js";
+import { push } from "../notify.js";
+import { announce } from "../site/discover.js";
+import { matchSlug, matchUrl } from "../site/kit.js";
+
+const chance = z.number().gt(0).lt(1), iso = z.string().refine((s) => !Number.isNaN(Date.parse(s))).transform((s) => new Date(s).toISOString());
+const logo = z.string().url().startsWith("https://a.espncdn.com/").nullish().catch(null);
+const core = { id: z.string().min(3).max(200), sport: z.enum(["football", "basketball"]), league_name: z.string().max(80), kickoff: iso, home: z.string().max(80), away: z.string().max(80), logo_h: logo, logo_a: logo };
+const match = z.looseObject({ ...core, day: z.string().length(10), options: z.array(z.looseObject({ market: z.string(), p: z.number() })).max(60) });
+const pick = z.looseObject({ ...core, match_id: z.string().max(200), kind: z.enum(["daily", "value"]), day: z.string().length(10), market: z.string().max(20), label: z.string().max(120), p: chance, price: z.number().min(1), status: z.enum(["open", "won", "lost", "void"]), score: z.array(z.number()).length(2).nullish(), settled_at: z.string().nullish() });
+const slip = z.looseObject({ id: z.string().max(60), key: z.string().max(20), name: z.string().max(40), day: z.string().length(10), kickoff: iso, price: z.number().min(1), p: chance, status: z.enum(["open", "won", "lost", "void"]), legs: z.array(z.looseObject({ status: z.string(), kickoff: iso })).min(2).max(12) });
+
+/** Settles the bets people tracked, and tells each of them how theirs went. */
+async function settleBets(id: string, status: string) {
+  const open = await bets.find({ pick_id: id, status: "open" }).toArray();
+  await bets.updateMany({ pick_id: id, status: "open" }, { $set: { status } });
+  if (status !== "void") for (const b of open) void push("results", { title: status === "won" ? "Your bet won" : "Your bet lost", body: `${b["title"]}: ${b["label"]}`, url: "/app/bets" }, b["user_id"]).catch(() => undefined);
+}
+
+export async function engineRoutes(app: FastifyInstance) {
+  app.get("/api/engine/commands", async (req) => {
+    await mustWorker(req);
+    const c = await getKv<string[]>("commands", []);
+    if (c.length) await setKv("commands", []);
+    await setKv("engine_seen", nowIso());
+    return { commands: c };
+  });
+  app.post("/api/engine/matches", { bodyLimit: 12_000_000 }, async (req) => {
+    await mustWorker(req);
+    const now = nowIso(), rows = z.object({ matches: z.array(match).max(100) }).parse(req.body).matches.filter((m) => m.kickoff > now);
+    const r = rows.length ? await matches.bulkWrite(rows.map((m) => ({ updateOne: { filter: { id: m.id }, update: { $set: { ...m, updated_at: now }, $setOnInsert: { state: "scheduled", slug: matchSlug(m) } }, upsert: true } })), { ordered: false }) : null;
+    // Search engines only hear about games they have not seen yet.
+    announce(Object.keys(r?.upsertedIds ?? {}).map((i) => rows[Number(i)]!).filter((m) => Number(m["rank"] ?? 99) <= 18).map((m) => matchUrl(m)));
+    return { saved: rows.length };
+  });
+  app.post("/api/engine/sync", { bodyLimit: 12_000_000 }, async (req) => {
+    await mustWorker(req);
+    const now = nowIso();
+    const b = z.object({ picks: z.array(pick).max(5000), slips: z.array(slip).max(200), scores: z.array(z.object({ id: z.string(), state: z.enum(["live", "final", "off"]), hs: z.number().nullable(), as: z.number().nullable(), clock: z.string().max(60) })).max(5000), status: z.looseObject({}) }).parse(req.body);
+    let fresh = 0;
+    const settled: string[] = [];
+    // The record is honest because the server refuses to: add a pick after kick-off,
+    // change one that is published, or re-open one that is settled.
+    for (const p of b.picks) {
+      if (p.kickoff > now) {
+        const r = await picks.updateOne({ id: p.id }, { $setOnInsert: { ...p, status: "open", received_at: now } }, { upsert: true });
+        fresh += r.upsertedCount;
+      } else if (p.status !== "open") {
+        const r = await picks.updateOne({ id: p.id, status: "open", kickoff: { $lte: now } }, { $set: { status: p.status, score: p.score ?? null, settled_at: p.settled_at ?? now } });
+        if (r.modifiedCount) { settled.push(p.id); await settleBets(p.id, p.status); }
+      }
+    }
+    let wonSlip = "";
+    for (const s of b.slips) {
+      if (s.kickoff > now) await slips.updateOne({ id: s.id }, { $setOnInsert: { ...s, status: "open", received_at: now } }, { upsert: true });
+      else {
+        const old = await slips.findOne({ id: s.id, status: "open" });
+        if (!old || old["legs"].length !== s.legs.length) continue;
+        const legs = (old["legs"] as Record<string, unknown>[]).map((l, i) => ({ ...l, status: s.legs[i]!.status, score: s.legs[i]!["score"] ?? null }));
+        await slips.updateOne({ id: s.id }, { $set: { status: s.status, legs } });
+        if (s.status !== "open") { settled.push(s.id); if (s.status === "won") wonSlip = s.name; await settleBets(s.id, s.status); }
+      }
+    }
+    if (b.scores.length) await matches.bulkWrite(b.scores.map(({ id, ...s }) => ({ updateOne: { filter: { id }, update: { $set: s } } })), { ordered: false });
+    await Promise.all([setKv("engine_status", b.status), setKv("engine_seen", now), matches.deleteMany({ kickoff: { $lt: new Date(Date.now() - 400 * 86_400_000).toISOString() } }), matches.deleteMany({ kickoff: { $lt: new Date(Date.now() - 3 * 86_400_000).toISOString() }, state: { $ne: "final" } })]);
+    const today = dayOf();
+    if (fresh && new Date().getUTCHours() >= 6 && (await getKv("picks_push", "")) !== today) {
+      const n = await picks.countDocuments({ day: today, kind: "daily", kickoff: { $gt: now } });
+      if (n >= 3) { await setKv("picks_push", today); void push("picks", { title: "Today's picks are in", body: `${n} picks are ready, each with its real chance and the lowest odds to accept.`, url: "/app" }).catch(() => undefined); }
+    }
+    if (wonSlip) void push("results", { title: `${wonSlip} slip landed`, body: "Every leg came in. See it on the record.", url: "/app/record" }).catch(() => undefined);
+    return { new_picks: fresh, settled: settled.length };
+  });
+}

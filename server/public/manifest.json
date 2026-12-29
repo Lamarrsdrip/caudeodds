@@ -1,0 +1,4 @@
+{ "name": "ClaudeOdds", "short_name": "ClaudeOdds", "start_url": "/app", "scope": "/", "display": "standalone", "background_color": "#eaf7ef", "theme_color": "#eaf7ef",
+  "id": "/app", "description": "Football and NBA picks with the real chance of each one.", "categories": ["sports"], "orientation": "portrait",
+  "shortcuts": [{ "name": "Today's picks", "url": "/app" }, { "name": "Matches", "url": "/app/matches" }, { "name": "Ask", "url": "/app/ask" }, { "name": "My bets", "url": "/app/bets" }],
+  "icons": [{ "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" }, { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" }] }

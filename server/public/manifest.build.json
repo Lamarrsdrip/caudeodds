@@ -1,0 +1,90 @@
+{
+  "_style-B3a9WJJw.css": {
+    "file": "assets/style-B3a9WJJw.css",
+    "src": "_style-B3a9WJJw.css"
+  },
+  "_style-DmQOgpNi.js": {
+    "file": "assets/style-DmQOgpNi.js",
+    "name": "style",
+    "css": [
+      "assets/style-B3a9WJJw.css"
+    ],
+    "assets": [
+      "assets/archivo-latin-ext-wdth-normal-DoIm6L5f.woff2",
+      "assets/archivo-vietnamese-wdth-normal-C1wPPP73.woff2",
+      "assets/archivo-latin-wdth-normal-BiZWqQLQ.woff2",
+      "assets/archivo-extra-wdth-normal-BQFh15pT.woff2",
+      "assets/gabarito-latin-ext-wght-normal-M0s4hi9V.woff2",
+      "assets/gabarito-latin-wght-normal-CvFBG7FT.woff2",
+      "assets/gabarito-extra-wght-normal-CnmPR7Oh.woff2"
+    ]
+  },
+  "index.html": {
+    "file": "assets/main-CSn9Nb2g.js",
+    "name": "main",
+    "src": "index.html",
+    "isEntry": true,
+    "imports": [
+      "_style-DmQOgpNi.js"
+    ],
+    "dynamicImports": [
+      "node_modules/qrcode-generator/qrcode.js",
+      "src/admin.jsx"
+    ]
+  },
+  "node_modules/@fontsource-variable/archivo/files/archivo-extra-wdth-normal.woff2": {
+    "file": "assets/archivo-extra-wdth-normal-BQFh15pT.woff2",
+    "src": "node_modules/@fontsource-variable/archivo/files/archivo-extra-wdth-normal.woff2"
+  },
+  "node_modules/@fontsource-variable/archivo/files/archivo-latin-ext-wdth-normal.woff2": {
+    "file": "assets/archivo-latin-ext-wdth-normal-DoIm6L5f.woff2",
+    "src": "node_modules/@fontsource-variable/archivo/files/archivo-latin-ext-wdth-normal.woff2"
+  },
+  "node_modules/@fontsource-variable/archivo/files/archivo-latin-wdth-normal.woff2": {
+    "file": "assets/archivo-latin-wdth-normal-BiZWqQLQ.woff2",
+    "src": "node_modules/@fontsource-variable/archivo/files/archivo-latin-wdth-normal.woff2"
+  },
+  "node_modules/@fontsource-variable/archivo/files/archivo-vietnamese-wdth-normal.woff2": {
+    "file": "assets/archivo-vietnamese-wdth-normal-C1wPPP73.woff2",
+    "src": "node_modules/@fontsource-variable/archivo/files/archivo-vietnamese-wdth-normal.woff2"
+  },
+  "node_modules/@fontsource-variable/gabarito/files/gabarito-extra-wght-normal.woff2": {
+    "file": "assets/gabarito-extra-wght-normal-CnmPR7Oh.woff2",
+    "src": "node_modules/@fontsource-variable/gabarito/files/gabarito-extra-wght-normal.woff2"
+  },
+  "node_modules/@fontsource-variable/gabarito/files/gabarito-latin-ext-wght-normal.woff2": {
+    "file": "assets/gabarito-latin-ext-wght-normal-M0s4hi9V.woff2",
+    "src": "node_modules/@fontsource-variable/gabarito/files/gabarito-latin-ext-wght-normal.woff2"
+  },
+  "node_modules/@fontsource-variable/gabarito/files/gabarito-latin-wght-normal.woff2": {
+    "file": "assets/gabarito-latin-wght-normal-CvFBG7FT.woff2",
+    "src": "node_modules/@fontsource-variable/gabarito/files/gabarito-latin-wght-normal.woff2"
+  },
+  "node_modules/qrcode-generator/qrcode.js": {
+    "file": "assets/qrcode-C_mGzXCO.js",
+    "name": "qrcode",
+    "src": "node_modules/qrcode-generator/qrcode.js",
+    "isDynamicEntry": true,
+    "imports": [
+      "index.html"
+    ]
+  },
+  "src/admin.jsx": {
+    "file": "assets/admin-PhD0-TOL.js",
+    "name": "admin",
+    "src": "src/admin.jsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "index.html"
+    ]
+  },
+  "src/site.js": {
+    "file": "assets/site-vhCS3ZcY.js",
+    "name": "site",
+    "src": "src/site.js",
+    "isEntry": true,
+    "imports": [
+      "_style-DmQOgpNi.js"
+    ]
+  }
+}

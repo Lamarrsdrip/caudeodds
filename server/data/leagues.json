@@ -1,0 +1,1026 @@
+{
+"leagues": [
+{
+"code": "E0",
+"name": "Premier League",
+"country": "England",
+"sport": "football",
+"rank": 1
+},
+{
+"code": "SP1",
+"name": "La Liga",
+"country": "Spain",
+"sport": "football",
+"rank": 2
+},
+{
+"code": "I1",
+"name": "Serie A",
+"country": "Italy",
+"sport": "football",
+"rank": 3
+},
+{
+"code": "D1",
+"name": "Bundesliga",
+"country": "Germany",
+"sport": "football",
+"rank": 4
+},
+{
+"code": "F1",
+"name": "Ligue 1",
+"country": "France",
+"sport": "football",
+"rank": 5
+},
+{
+"code": "N1",
+"name": "Eredivisie",
+"country": "Netherlands",
+"sport": "football",
+"rank": 7
+},
+{
+"code": "P1",
+"name": "Primeira Liga",
+"country": "Portugal",
+"sport": "football",
+"rank": 8
+},
+{
+"code": "E1",
+"name": "Championship",
+"country": "England",
+"sport": "football",
+"rank": 6
+},
+{
+"code": "B1",
+"name": "Pro League",
+"country": "Belgium",
+"sport": "football",
+"rank": 9
+},
+{
+"code": "T1",
+"name": "Super Lig",
+"country": "Turkey",
+"sport": "football",
+"rank": 10
+},
+{
+"code": "SC0",
+"name": "Premiership",
+"country": "Scotland",
+"sport": "football",
+"rank": 11
+},
+{
+"code": "G1",
+"name": "Super League",
+"country": "Greece",
+"sport": "football",
+"rank": 12
+},
+{
+"code": "SP2",
+"name": "La Liga 2",
+"country": "Spain",
+"sport": "football",
+"rank": 13
+},
+{
+"code": "I2",
+"name": "Serie B",
+"country": "Italy",
+"sport": "football",
+"rank": 14
+},
+{
+"code": "D2",
+"name": "2. Bundesliga",
+"country": "Germany",
+"sport": "football",
+"rank": 15
+},
+{
+"code": "F2",
+"name": "Ligue 2",
+"country": "France",
+"sport": "football",
+"rank": 16
+},
+{
+"code": "E2",
+"name": "League One",
+"country": "England",
+"sport": "football",
+"rank": 17
+},
+{
+"code": "E3",
+"name": "League Two",
+"country": "England",
+"sport": "football",
+"rank": 18
+},
+{
+"code": "EC",
+"name": "National League",
+"country": "England",
+"sport": "football",
+"rank": 30
+},
+{
+"code": "SC1",
+"name": "Championship",
+"country": "Scotland",
+"sport": "football",
+"rank": 31
+},
+{
+"code": "SC2",
+"name": "League One",
+"country": "Scotland",
+"sport": "football",
+"rank": 32
+},
+{
+"code": "SC3",
+"name": "League Two",
+"country": "Scotland",
+"sport": "football",
+"rank": 33
+},
+{
+"code": "BRA",
+"name": "Serie A",
+"country": "Brazil",
+"sport": "football",
+"rank": 19
+},
+{
+"code": "ARG",
+"name": "Liga Profesional",
+"country": "Argentina",
+"sport": "football",
+"rank": 20
+},
+{
+"code": "USA",
+"name": "MLS",
+"country": "USA",
+"sport": "football",
+"rank": 21
+},
+{
+"code": "MEX",
+"name": "Liga MX",
+"country": "Mexico",
+"sport": "football",
+"rank": 22
+},
+{
+"code": "SWE",
+"name": "Allsvenskan",
+"country": "Sweden",
+"sport": "football",
+"rank": 23
+},
+{
+"code": "NOR",
+"name": "Eliteserien",
+"country": "Norway",
+"sport": "football",
+"rank": 24
+},
+{
+"code": "DEN",
+"name": "Superliga",
+"country": "Denmark",
+"sport": "football",
+"rank": 25
+},
+{
+"code": "AUT",
+"name": "Bundesliga",
+"country": "Austria",
+"sport": "football",
+"rank": 26
+},
+{
+"code": "SUI",
+"name": "Super League",
+"country": "Switzerland",
+"sport": "football",
+"rank": 27
+},
+{
+"code": "JAP",
+"name": "J1 League",
+"country": "Japan",
+"sport": "football",
+"rank": 28
+},
+{
+"code": "POL",
+"name": "Ekstraklasa",
+"country": "Poland",
+"sport": "football",
+"rank": 29
+},
+{
+"code": "IRL",
+"name": "Premier Division",
+"country": "Ireland",
+"sport": "football",
+"rank": 34
+},
+{
+"code": "ROM",
+"name": "Liga 1",
+"country": "Romania",
+"sport": "football",
+"rank": 35
+},
+{
+"code": "FIN",
+"name": "Veikkausliiga",
+"country": "Finland",
+"sport": "football",
+"rank": 36
+},
+{
+"code": "CHN",
+"name": "Super League",
+"country": "China",
+"sport": "football",
+"rank": 37
+},
+{
+"code": "RUS",
+"name": "Premier League",
+"country": "Russia",
+"sport": "football",
+"rank": 38
+},
+{
+"code": "NBA",
+"name": "NBA",
+"country": "USA",
+"sport": "basketball",
+"rank": 1
+},
+{
+"code": "WNBA",
+"name": "WNBA",
+"country": "USA",
+"sport": "basketball",
+"rank": 2
+},
+{
+"code": "NCAAB",
+"name": "NCAA Men",
+"country": "USA",
+"sport": "basketball",
+"rank": 3
+}
+],
+"stats": {
+"ARG": {
+"sport": "football",
+"games": 1609,
+"from": "2021-12-10",
+"to": "2024-12-08",
+"goals": 2.17,
+"home": 0.4344,
+"draw": 0.3176,
+"away": 0.248,
+"o15": 0.6383,
+"o25": 0.376,
+"o35": 0.1802,
+"btts": 0.4456,
+"corners": null,
+"score": [
+"1-0",
+0.1454
+]
+},
+"AUT": {
+"sport": "football",
+"games": 535,
+"from": "2021-12-09",
+"to": "2024-12-05",
+"goals": 2.79,
+"home": 0.3813,
+"draw": 0.2804,
+"away": 0.3383,
+"o15": 0.785,
+"o25": 0.529,
+"o35": 0.3121,
+"btts": 0.5477,
+"corners": null,
+"score": [
+"1-1",
+0.1346
+]
+},
+"B1": {
+"sport": "football",
+"games": 926,
+"from": "2023-09-15",
+"to": "2026-09-03",
+"goals": 2.77,
+"home": 0.4341,
+"draw": 0.2657,
+"away": 0.3002,
+"o15": 0.7667,
+"o25": 0.5302,
+"o35": 0.3035,
+"btts": 0.541,
+"corners": 10.0,
+"score": [
+"1-1",
+0.1253
+]
+},
+"BRA": {
+"sport": "football",
+"games": 1057,
+"from": "2021-12-09",
+"to": "2024-12-07",
+"goals": 2.43,
+"home": 0.4655,
+"draw": 0.2677,
+"away": 0.2668,
+"o15": 0.7067,
+"o25": 0.4465,
+"o35": 0.2053,
+"btts": 0.4995,
+"corners": null,
+"score": [
+"1-1",
+0.1391
+]
+},
+"CHN": {
+"sport": "football",
+"games": 834,
+"from": "2021-12-08",
+"to": "2024-12-07",
+"goals": 2.85,
+"home": 0.44,
+"draw": 0.235,
+"away": 0.3249,
+"o15": 0.7662,
+"o25": 0.5384,
+"o35": 0.3046,
+"btts": 0.5264,
+"corners": null,
+"score": [
+"1-1",
+0.1247
+]
+},
+"D1": {
+"sport": "football",
+"games": 909,
+"from": "2023-09-01",
+"to": "2026-08-30",
+"goals": 3.19,
+"home": 0.4224,
+"draw": 0.2563,
+"away": 0.3212,
+"o15": 0.8328,
+"o25": 0.6205,
+"o35": 0.4224,
+"btts": 0.6018,
+"corners": 9.8,
+"score": [
+"1-1",
+0.11
+]
+},
+"D2": {
+"sport": "football",
+"games": 909,
+"from": "2023-09-01",
+"to": "2026-08-30",
+"goals": 3.04,
+"home": 0.44,
+"draw": 0.2508,
+"away": 0.3091,
+"o15": 0.8086,
+"o25": 0.5941,
+"o35": 0.3553,
+"btts": 0.5974,
+"corners": 10.3,
+"score": [
+"1-1",
+0.1078
+]
+},
+"DEN": {
+"sport": "football",
+"games": 546,
+"from": "2021-12-09",
+"to": "2024-12-08",
+"goals": 2.8,
+"home": 0.4048,
+"draw": 0.2747,
+"away": 0.3205,
+"o15": 0.7839,
+"o25": 0.5366,
+"o35": 0.3168,
+"btts": 0.5806,
+"corners": null,
+"score": [
+"1-1",
+0.1227
+]
+},
+"E0": {
+"sport": "football",
+"games": 1131,
+"from": "2023-09-01",
+"to": "2026-08-31",
+"goals": 2.99,
+"home": 0.4332,
+"draw": 0.2458,
+"away": 0.321,
+"o15": 0.8214,
+"o25": 0.5862,
+"o35": 0.3537,
+"btts": 0.5818,
+"corners": 10.3,
+"score": [
+"1-1",
+0.1141
+]
+},
+"E1": {
+"sport": "football",
+"games": 1642,
+"from": "2023-09-15",
+"to": "2026-09-02",
+"goals": 2.58,
+"home": 0.4391,
+"draw": 0.2631,
+"away": 0.2978,
+"o15": 0.7424,
+"o25": 0.4921,
+"o35": 0.2533,
+"btts": 0.5335,
+"corners": 10.4,
+"score": [
+"1-1",
+0.1334
+]
+},
+"E2": {
+"sport": "football",
+"games": 1629,
+"from": "2023-09-04",
+"to": "2026-09-02",
+"goals": 2.63,
+"home": 0.4371,
+"draw": 0.2498,
+"away": 0.3131,
+"o15": 0.7366,
+"o25": 0.5083,
+"o35": 0.2634,
+"btts": 0.5273,
+"corners": 10.0,
+"score": [
+"1-1",
+0.1179
+]
+},
+"E3": {
+"sport": "football",
+"games": 1641,
+"from": "2023-09-02",
+"to": "2026-09-01",
+"goals": 2.67,
+"home": 0.4314,
+"draw": 0.2608,
+"away": 0.3077,
+"o15": 0.7422,
+"o25": 0.4973,
+"o35": 0.2803,
+"btts": 0.535,
+"corners": 10.0,
+"score": [
+"1-1",
+0.1243
+]
+},
+"EC": {
+"sport": "football",
+"games": 1272,
+"from": "2023-09-02",
+"to": "2026-09-01",
+"goals": 2.9,
+"home": 0.4277,
+"draw": 0.2406,
+"away": 0.3318,
+"o15": 0.7901,
+"o25": 0.5566,
+"o35": 0.3168,
+"btts": 0.5763,
+"corners": null,
+"score": [
+"1-1",
+0.1203
+]
+},
+"F1": {
+"sport": "football",
+"games": 900,
+"from": "2023-09-15",
+"to": "2026-09-03",
+"goals": 2.82,
+"home": 0.4389,
+"draw": 0.2344,
+"away": 0.3267,
+"o15": 0.7644,
+"o25": 0.5356,
+"o35": 0.3211,
+"btts": 0.5333,
+"corners": 9.4,
+"score": [
+"1-1",
+0.1
+]
+},
+"F2": {
+"sport": "football",
+"games": 986,
+"from": "2023-09-02",
+"to": "2026-08-31",
+"goals": 2.54,
+"home": 0.4148,
+"draw": 0.2809,
+"away": 0.3043,
+"o15": 0.6927,
+"o25": 0.4767,
+"o35": 0.2667,
+"btts": 0.503,
+"corners": 9.4,
+"score": [
+"1-0",
+0.1146
+]
+},
+"FIN": {
+"sport": "football",
+"games": 493,
+"from": "2022-01-08",
+"to": "2024-12-08",
+"goals": 2.81,
+"home": 0.4402,
+"draw": 0.2353,
+"away": 0.3245,
+"o15": 0.785,
+"o25": 0.5538,
+"o35": 0.288,
+"btts": 0.5517,
+"corners": null,
+"score": [
+"1-1",
+0.1156
+]
+},
+"G1": {
+"sport": "football",
+"games": 405,
+"from": "2024-11-22",
+"to": "2026-08-31",
+"goals": 2.53,
+"home": 0.4272,
+"draw": 0.242,
+"away": 0.3309,
+"o15": 0.7358,
+"o25": 0.4889,
+"o35": 0.2247,
+"btts": 0.4815,
+"corners": 8.8,
+"score": [
+"1-1",
+0.1284
+]
+},
+"I1": {
+"sport": "football",
+"games": 1140,
+"from": "2023-09-01",
+"to": "2026-08-31",
+"goals": 2.53,
+"home": 0.4026,
+"draw": 0.2763,
+"away": 0.3211,
+"o15": 0.7254,
+"o25": 0.4772,
+"o35": 0.2474,
+"btts": 0.4947,
+"corners": 9.2,
+"score": [
+"1-1",
+0.1228
+]
+},
+"I2": {
+"sport": "football",
+"games": 1136,
+"from": "2023-09-02",
+"to": "2026-08-30",
+"goals": 2.52,
+"home": 0.4058,
+"draw": 0.3231,
+"away": 0.2711,
+"o15": 0.7324,
+"o25": 0.478,
+"o35": 0.2491,
+"btts": 0.5537,
+"corners": 9.4,
+"score": [
+"1-1",
+0.1514
+]
+},
+"IRL": {
+"sport": "football",
+"games": 530,
+"from": "2021-12-11",
+"to": "2024-12-07",
+"goals": 2.47,
+"home": 0.4415,
+"draw": 0.2736,
+"away": 0.2849,
+"o15": 0.7094,
+"o25": 0.4642,
+"o35": 0.2434,
+"btts": 0.4755,
+"corners": null,
+"score": [
+"1-1",
+0.1245
+]
+},
+"JAP": {
+"sport": "football",
+"games": 944,
+"from": "2021-12-09",
+"to": "2024-12-08",
+"goals": 2.59,
+"home": 0.3972,
+"draw": 0.2818,
+"away": 0.321,
+"o15": 0.7246,
+"o25": 0.482,
+"o35": 0.2669,
+"btts": 0.5222,
+"corners": null,
+"score": [
+"1-1",
+0.1218
+]
+},
+"MEX": {
+"sport": "football",
+"games": 958,
+"from": "2021-12-09",
+"to": "2024-12-05",
+"goals": 2.76,
+"home": 0.4426,
+"draw": 0.2672,
+"away": 0.2902,
+"o15": 0.7662,
+"o25": 0.5271,
+"o35": 0.3017,
+"btts": 0.5616,
+"corners": null,
+"score": [
+"1-1",
+0.1294
+]
+},
+"N1": {
+"sport": "football",
+"games": 928,
+"from": "2023-09-01",
+"to": "2026-08-30",
+"goals": 3.15,
+"home": 0.4375,
+"draw": 0.2532,
+"away": 0.3093,
+"o15": 0.8448,
+"o25": 0.6045,
+"o35": 0.3912,
+"btts": 0.5841,
+"corners": 10.3,
+"score": [
+"1-1",
+0.1142
+]
+},
+"NOR": {
+"sport": "football",
+"games": 691,
+"from": "2021-12-09",
+"to": "2024-12-07",
+"goals": 3.09,
+"home": 0.4645,
+"draw": 0.2185,
+"away": 0.3169,
+"o15": 0.7974,
+"o25": 0.6107,
+"o35": 0.3864,
+"btts": 0.5847,
+"corners": null,
+"score": [
+"1-1",
+0.0999
+]
+},
+"P1": {
+"sport": "football",
+"games": 925,
+"from": "2023-09-01",
+"to": "2026-08-31",
+"goals": 2.69,
+"home": 0.4238,
+"draw": 0.2616,
+"away": 0.3146,
+"o15": 0.7405,
+"o25": 0.5222,
+"o35": 0.3016,
+"btts": 0.4951,
+"corners": 9.6,
+"score": [
+"1-1",
+0.1124
+]
+},
+"POL": {
+"sport": "football",
+"games": 864,
+"from": "2021-12-09",
+"to": "2024-12-08",
+"goals": 2.58,
+"home": 0.4259,
+"draw": 0.2801,
+"away": 0.294,
+"o15": 0.7384,
+"o25": 0.4641,
+"o35": 0.2581,
+"btts": 0.5093,
+"corners": null,
+"score": [
+"1-1",
+0.14
+]
+},
+"ROM": {
+"sport": "football",
+"games": 909,
+"from": "2021-12-09",
+"to": "2024-12-08",
+"goals": 2.5,
+"home": 0.4444,
+"draw": 0.2794,
+"away": 0.2761,
+"o15": 0.6953,
+"o25": 0.4466,
+"o35": 0.2552,
+"btts": 0.4961,
+"corners": null,
+"score": [
+"1-1",
+0.1331
+]
+},
+"RUS": {
+"sport": "football",
+"games": 684,
+"from": "2021-12-09",
+"to": "2024-12-05",
+"goals": 2.78,
+"home": 0.4532,
+"draw": 0.2529,
+"away": 0.2939,
+"o15": 0.7617,
+"o25": 0.5292,
+"o35": 0.3158,
+"btts": 0.5307,
+"corners": null,
+"score": [
+"1-1",
+0.0994
+]
+},
+"SC0": {
+"sport": "football",
+"games": 657,
+"from": "2023-09-16",
+"to": "2026-09-03",
+"goals": 2.85,
+"home": 0.449,
+"draw": 0.2481,
+"away": 0.3029,
+"o15": 0.7839,
+"o25": 0.5586,
+"o35": 0.3257,
+"btts": 0.5145,
+"corners": 10.7,
+"score": [
+"1-1",
+0.0974
+]
+},
+"SC1": {
+"sport": "football",
+"games": 523,
+"from": "2023-09-02",
+"to": "2026-08-29",
+"goals": 2.54,
+"home": 0.4034,
+"draw": 0.2925,
+"away": 0.304,
+"o15": 0.7304,
+"o25": 0.478,
+"o35": 0.2467,
+"btts": 0.4818,
+"corners": 10.1,
+"score": [
+"1-1",
+0.1205
+]
+},
+"SC2": {
+"sport": "football",
+"games": 528,
+"from": "2023-09-02",
+"to": "2026-08-29",
+"goals": 2.83,
+"home": 0.4148,
+"draw": 0.2614,
+"away": 0.3239,
+"o15": 0.7822,
+"o25": 0.5436,
+"o35": 0.3352,
+"btts": 0.5398,
+"corners": 9.7,
+"score": [
+"1-1",
+0.125
+]
+},
+"SC3": {
+"sport": "football",
+"games": 534,
+"from": "2023-09-02",
+"to": "2026-08-29",
+"goals": 2.76,
+"home": 0.4494,
+"draw": 0.264,
+"away": 0.2865,
+"o15": 0.7772,
+"o25": 0.5169,
+"o35": 0.3052,
+"btts": 0.5281,
+"corners": 9.7,
+"score": [
+"1-1",
+0.1199
+]
+},
+"SP1": {
+"sport": "football",
+"games": 1132,
+"from": "2023-09-15",
+"to": "2026-09-03",
+"goals": 2.66,
+"home": 0.462,
+"draw": 0.2624,
+"away": 0.2756,
+"o15": 0.742,
+"o25": 0.4859,
+"o35": 0.258,
+"btts": 0.5353,
+"corners": 9.5,
+"score": [
+"1-1",
+0.1458
+]
+},
+"SP2": {
+"sport": "football",
+"games": 1386,
+"from": "2023-09-01",
+"to": "2026-08-31",
+"goals": 2.47,
+"home": 0.4567,
+"draw": 0.2785,
+"away": 0.2648,
+"o15": 0.6883,
+"o25": 0.4567,
+"o35": 0.2518,
+"btts": 0.5108,
+"corners": 9.3,
+"score": [
+"1-0",
+0.1306
+]
+},
+"SUI": {
+"sport": "football",
+"games": 569,
+"from": "2021-12-09",
+"to": "2024-12-05",
+"goals": 2.95,
+"home": 0.4464,
+"draw": 0.2777,
+"away": 0.2759,
+"o15": 0.8032,
+"o25": 0.5624,
+"o35": 0.355,
+"btts": 0.6063,
+"corners": null,
+"score": [
+"1-1",
+0.1353
+]
+},
+"SWE": {
+"sport": "football",
+"games": 694,
+"from": "2021-12-09",
+"to": "2024-12-08",
+"goals": 2.82,
+"home": 0.4553,
+"draw": 0.2176,
+"away": 0.3271,
+"o15": 0.7781,
+"o25": 0.5447,
+"o35": 0.3055,
+"btts": 0.5231,
+"corners": null,
+"score": [
+"1-1",
+0.0951
+]
+},
+"T1": {
+"sport": "football",
+"games": 1000,
+"from": "2023-09-01",
+"to": "2026-08-31",
+"goals": 2.81,
+"home": 0.456,
+"draw": 0.258,
+"away": 0.286,
+"o15": 0.77,
+"o25": 0.534,
+"o35": 0.307,
+"btts": 0.551,
+"corners": 9.5,
+"score": [
+"1-1",
+0.126
+]
+},
+"USA": {
+"sport": "football",
+"games": 1498,
+"from": "2021-12-06",
+"to": "2024-12-05",
+"goals": 2.94,
+"home": 0.4733,
+"draw": 0.2637,
+"away": 0.263,
+"o15": 0.7931,
+"o25": 0.5808,
+"o35": 0.3364,
+"btts": 0.5941,
+"corners": null,
+"score": [
+"1-1",
+0.1095
+]
+},
+"NBA": {
+"sport": "basketball",
+"games": 3965,
+"from": "2021-06-18",
+"to": "2024-06-17",
+"points": 225.5,
+"home": 0.5581,
+"away": 0.4419,
+"margin": 12.1,
+"close": 0.253
+}
+}
+}
