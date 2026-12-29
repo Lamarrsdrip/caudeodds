@@ -60,8 +60,13 @@ class FakeFeeds:
             d = self.foot[(self.foot.league == m[2]) & (self.foot.date >= f"{y}-07-01") & (self.foot.date < f"{int(y) + 1}-07-01")]
             return Reply("\ufeffDiv,Date,Time,HomeTeam,AwayTeam,FTHG,FTAG,HST,AST,HC,AC,AvgH,AvgD,AvgA,Avg>2.5,Avg<2.5\n" + "\n".join(
                 f"{r.league},{pd.Timestamp(r.date):%d/%m/%Y},15:00,{r.home},{r.away},{r.hg},{r.ag},{r.hst},{r.ast},{r.hc},{r.ac},{r.o1},{r.ox},{r.o2},{r.o_o25},{r.o_u25}" for r in d.itertuples()))
-        m = re.search(r"/(soccer|basketball)/([\w.-]+)/scoreboard\?.*dates=(\d{8})-(\d{8})", url)
-        a, b = (datetime.strptime(x, "%Y%m%d").strftime("%Y-%m-%d") for x in m.groups()[2:])
+        assert not re.search(r"dates=\d{8}-\d{8}", url), "ESPN answers 400 to a date range: " + url
+        m = re.search(r"/(soccer|basketball)/([\w.-]+)/scoreboard\?.*dates=(\d{6,8})", url)
+        if len(m[3]) == 8:
+            a = b = datetime.strptime(m[3], "%Y%m%d").strftime("%Y-%m-%d")
+        else:  # a whole month
+            a = f"{m[3][:4]}-{m[3][4:]}-01"
+            b = f"{m[3][:4]}-{m[3][4:]}-31"
         ev = []
         if m[1] == "soccer":
             lg = next(k for k, v in FOOTBALL.items() if v[3] == m[2])

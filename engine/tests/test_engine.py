@@ -128,3 +128,25 @@ def test_bad_market_gets_benched(engine):
                 [(f"x{i}", "football", "E0", k, "BTTS", .75, 1.4, "strong", "won" if i % 2 else "lost", "{}") for i in range(60)])
     e.review()
     assert "BTTS" in e.st.get("muted")
+
+
+def test_ratings_only_replay_matches_full_replay():
+    """Predicting replays ratings without feature rows; the ratings must be exactly the same."""
+    from pathlib import Path
+    import pandas as pd
+    from claudeodds import basketball as bb, football as fb
+    st = lambda o: {k: getattr(o, k) for k in getattr(type(o), "__slots__", ())} or vars(o)
+    seed = Path(__file__).resolve().parent.parent / "seed"
+    d = pd.read_csv(seed / "football.csv.gz", parse_dates=["date"]).sort_values(["date", "league", "home"]).tail(40000).reset_index(drop=True)
+    for c in ("hst", "ast", "hc", "ac"):
+        if c not in d:
+            d[c] = float("nan")
+    full, lean = fb.build_features(d)[1], fb.build_ratings(d[fb.RATING_COLS])
+    assert full.teams.keys() == lean.teams.keys() and full.leagues.keys() == lean.leagues.keys()
+    assert all(st(full.teams[k]) == st(lean.teams[k]) for k in full.teams)
+    assert all(st(full.leagues[k]) == st(lean.leagues[k]) for k in full.leagues)
+    h = pd.read_csv(seed / "nba.csv.gz", parse_dates=["date"]).sort_values(["date", "home"]).reset_index(drop=True)
+    h = h[h.league == h.league.iloc[0]].reset_index(drop=True)
+    full, lean = bb.build_features(h)[1], bb.build_ratings(h)
+    assert (full.base, full.hca) == (lean.base, lean.hca) and full.teams.keys() == lean.teams.keys()
+    assert all(st(full.teams[k]) == st(lean.teams[k]) for k in full.teams)
