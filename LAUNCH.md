@@ -102,7 +102,7 @@ Write down and show the owner:
 
 **Check:** the build log ends well. `/api/health`, `/`, `/test`, `/join`, `/admin`, `/sitemap.xml` and `/llms.txt` answer 200 on HTTPS. The owner's email can sign in at `/admin`. The home page opens in under 2 seconds; if not, measure the time between Hostinger and the VPS and tell the owner.
 
-**If it does not start:** `MONGO_CA is not a certificate` means the base64 is broken. `Server selection timed out` means the firewall or the port. `Authentication failed` means the password, or a sign in it that needs URL encoding (use letters and numbers only).
+**If it does not start:** `MONGO_CA is not a certificate` means the base64 is broken. `Server selection timed out` means the firewall or the port. `ERR_REQUIRE_ASYNC_MODULE` in `stderr.log` means top-level `await` came back into `server/src/index.ts`: Hostinger's loader `require()`s the entry file, so keep startup inside `main()`. `Authentication failed` means the password, or a sign in it that needs URL encoding (use letters and numbers only).
 
 ## 3. Engine on the VPS
 

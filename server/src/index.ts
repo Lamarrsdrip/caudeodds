@@ -66,7 +66,8 @@ export async function seedAdmin() {
     access_until: null, plan: "none", session: 0, ref_code: randomBytes(4).toString("hex").toUpperCase(), credited: [], notify: { picks: true, results: true } });
 }
 
-if (process.env["VITEST"] !== "true") {
+/** No top-level await: Hostinger's LiteSpeed loader require()s this file, and require() refuses an ESM graph that awaits at the top. */
+async function main() {
   await connect();
   await seedAdmin();
   const app = await build();
@@ -74,3 +75,5 @@ if (process.env["VITEST"] !== "true") {
   await app.listen({ port: env.PORT, host: "0.0.0.0" });
   console.log("ClaudeOdds is running on port " + env.PORT);
 }
+
+if (process.env["VITEST"] !== "true") main().catch((e) => { console.error(e); process.exit(1); });
