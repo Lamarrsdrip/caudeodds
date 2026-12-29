@@ -61,7 +61,7 @@ export async function engineRoutes(app: FastifyInstance) {
       if (s.kickoff > now) {
         const r = await slips.updateOne({ id: s.id }, { $setOnInsert: { ...s, status: "open", received_at: now } }, { upsert: true });
         // The owner makes the booking code by hand, so tell them the moment there is something to book.
-        if (r.upsertedCount && s.key === "balanced" && env.ADMIN_EMAIL) queueQuietly("code:" + s.id, { kind: "account", to: env.ADMIN_EMAIL, subject: `Make the SportyBet code for ${s.day}`, lines: ["The new picks are ready. Tap these on SportyBet, press Book bet, then paste the code in the admin:", ...s.legs.map((l) => { const w = place(String(l["market"]), String(l["home"]), String(l["away"])); return `${l["home"]} v ${l["away"]}: ${w ? `${w.where}, ${w.tap}` : l["label"]}`; }), "With the code saved, every customer opens the whole slip in one tap."], button: { text: "Paste the code", url: env.SITE_URL + "/admin/picks" } });
+        if (r.upsertedCount && s.key === "balanced" && env.ADMIN_EMAIL) queueQuietly("code:" + s.id, { kind: "account", to: env.ADMIN_EMAIL, subject: `Make the SportyBet code for ${s.day}`, lines: ["The new picks are ready. Tap these on SportyBet, press Book Bet, then paste the code in the admin:", ...s.legs.map((l) => { const w = place(String(l["market"]), String(l["home"]), String(l["away"])); return `${l["home"]} v ${l["away"]}: ${w ? `${w.where}, ${w.tap}` : l["label"]}`; }), "With the code saved, every customer opens the whole slip in one tap."], button: { text: "Paste the code", url: env.SITE_URL + "/admin/picks" } });
       }
       else {
         const old = await slips.findOne({ id: s.id, status: "open" });

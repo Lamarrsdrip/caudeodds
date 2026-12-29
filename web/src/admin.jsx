@@ -1,3 +1,4 @@
+import { Taps } from "./bet.jsx";
 import { Activity, Banknote, Bell, Cpu, Home, KeyRound, ListChecks, MessageSquare, Search, Send, Settings2, Users } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Navigate, NavLink, Route, Routes } from "react-router-dom";
@@ -20,7 +21,7 @@ function Login({ done }) {
   return <div className="auth stack" style={{ marginTop: 90 }}><h1>Admin sign in</h1><form className="stack" onSubmit={(e) => { e.preventDefault(); job.run(async () => done((await api("/admin/login", f)).admin)); }}><label className="field">Email<input type="email" required autoComplete="username" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></label><label className="field">Password<input type="password" required autoComplete="current-password" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} /></label>{job.error && <div className="note bad" role="alert">{job.error}</div>}<button className="btn" disabled={job.busy}>Sign in</button></form></div>;
 }
 const S = ({ v, k }) => <div><div className="v num">{v}</div><div className="k">{k}</div></div>;
-const Head = ({ t, children }) => <div className="row between wrap"><h1>{t}</h1><div className="row wrap">{children}</div></div>;
+const Head = ({ t, children }) => <div className="row between wrap"><h1>{t}</h1><div className="row wrap" style={{ minWidth: 0, maxWidth: "100%" }}>{children}</div></div>;
 const Load = ({ q, children }) => (q.error && !q.data ? <Fail error={q.error} retry={q.reload} /> : !q.data ? <Spin /> : children(q.data));
 
 function Overview() {
@@ -54,12 +55,22 @@ function PicksAdmin() {
   return <div className="stack loose"><Head t="Picks and slips"><Seg label="Day" value={d} onChange={setD} options={[[-2, "2 days ago"], [-1, "Yesterday"], [0, "Today"], [1, "Tomorrow"]]} /></Head>
     <Load q={q}>{(x) => <><p className="small soft">{x.matches} games studied. Picks lock when published, so there is no edit button here on purpose.</p>
       {x.slips.map((s) => <section className="card pad stack" key={s.id}><div className="row between"><h2>{s.name} slip <span className="num">{s.price.toFixed(2)}</span> <span className="small soft">{pct(s.p)} chance</span></h2>{s.status === "open" ? <span className={"tag " + (s.code ? "won" : "")}>{s.code ? "Code saved" : "No code yet"}</span> : <Status s={s.status} />}</div>
-        <ol className="taps">{s.legs.map((l) => <li key={l.id}><span>{l.home} v {l.away}, {clock(l.kickoff)}</span>{l.place && <span className="soft">{l.place.where}</span>}<b>{l.place?.tap ?? l.label} <Status s={l.status} /></b></li>)}</ol>{s.status === "open" && <Code s={s} done={() => { toast("Saved. Customers can open it in one tap"); q.reload(); }} />}</section>)}
+        {s.status === "open" && !s.code && <HowTo />}{s.status === "open" ? <Taps sporty admin legs={s.legs.map((l) => ({ ...l, when: clock(l.kickoff) }))} /> : <ol className="taps">{s.legs.map((l) => <li key={l.id}><span>{l.home} v {l.away}</span>{l.place && <span className="soft">{l.place.where}</span>}<b>{l.place?.tap ?? l.label} <Status s={l.status} /></b></li>)}</ol>}{s.status === "open" && <Code s={s} done={() => { toast("Saved. Customers can open it in one tap"); q.reload(); }} />}</section>)}
       {x.picks.length ? <div className="card scroll"><table><thead><tr><th>Time</th><th>Pick</th><th>Chance</th><th>Odds</th><th>Type</th><th>Result</th></tr></thead><tbody>{x.picks.map((p) => <tr key={p.id}><td className="num">{clock(p.kickoff)}</td><td><b>{p.label}</b><br /><span className="small soft">{p.home} {p.score?.join("–") ?? "v"} {p.away} · {p.league_name}</span></td><td className="num">{pct(p.p)}</td><td className="num">{(p.kind === "value" ? p.best_price : p.price).toFixed(2)}{!p.price_known && <span className="soft"> est.</span>}</td><td>{p.kind === "value" ? "Value" : p.tier === "banker" ? "Banker" : "Strong"}</td><td><Status s={p.status} />{p.status === "open" && <span className="small soft">Waiting</span>}</td></tr>)}</tbody></table></div> : <Empty title="No picks for this day">The engine publishes up to 30 hours before kick-off.</Empty>}</>}</Load></div>;
+}
+/** The owner signs in on SportyBet itself, in their own browser. Nothing here ever sees that password. */
+function HowTo() {
+  const site = useApp().config?.sporty || "https://www.sportybet.com/ng";
+  return <p className="small soft">Press Find, then tap the bet shown. SportyBet keeps them all in one slip. When it is full, press <b>Book Bet</b> there and copy the code. To bet it too, <a className="link" href={site + "/m/"} target="_blank" rel="noopener noreferrer">log in on SportyBet</a> and press <b>Place Bet</b>.</p>;
 }
 function Code({ s, done }) {
   const [c, setC] = useState(s.code ?? ""), [k, setK] = useState(s.stake ?? ""), job = useJob();
-  return <form className="stack tight" onSubmit={(e) => { e.preventDefault(); job.run(async () => { await api(`/admin/slips/${encodeURIComponent(s.id)}/code`, { code: c, stake: k }); done(); }); }}><p className="small soft">Tap these on <a className="link" href="https://www.sportybet.com/" target="_blank" rel="noreferrer">SportyBet</a>, press <b>Book bet</b>, and paste the code it gives you here.</p><div className="row wrap" style={{ alignItems: "end" }}><label className="field grow">SportyBet code or link<input value={c} onChange={(e) => setC(e.target.value)} placeholder="Example 8PGDM0" /></label><label className="field grow">Stake share link (optional)<input value={k} onChange={(e) => setK(e.target.value)} placeholder="https://stake.com/..." /></label><button className="btn" disabled={job.busy}>Save</button></div>{job.error && <span className="small loss">{job.error}</span>}</form>;
+  // It only fills the box: whatever was copied last should never go out to customers by itself.
+  const paste = async () => { job.setError(""); try { const t = (await navigator.clipboard.readText()).trim(); if (t) setC(/shareCode=([A-Za-z0-9]+)/.exec(t)?.[1].toUpperCase() ?? t.slice(0, 300)); else job.setError("Nothing is copied yet. Copy the code on SportyBet first."); } catch { job.setError("Your phone did not allow it. Hold the box and choose Paste."); } };
+  return <form className="stack tight" onSubmit={(e) => { e.preventDefault(); job.run(async () => { setC((await api(`/admin/slips/${encodeURIComponent(s.id)}/code`, { code: c, stake: k })).code); done(); }); }}>
+    <div className="row" style={{ alignItems: "end" }}><label className="field grow">SportyBet code<input value={c} onChange={(e) => setC(e.target.value)} placeholder="Example 8PGDM0" autoCapitalize="characters" autoComplete="off" /></label><button type="button" className="btn line" onClick={paste}>Paste</button><button className="btn gold" disabled={job.busy}>Save</button></div>
+    {s.code && <a className="link small" href={`https://sportybet.com/?shareCode=${encodeURIComponent(s.code)}`} target="_blank" rel="noopener noreferrer">Customers get {s.code}. Open it to check</a>}
+    <details className="mini"><summary>Add a Stake link</summary><label className="field" style={{ marginTop: 8 }}>Stake share link<input value={k} onChange={(e) => setK(e.target.value)} placeholder="https://stake.com/..." /></label></details>{job.error && <span className="small loss" role="alert">{job.error}</span>}</form>;
 }
 function Engine() {
   const q = useLoad("/admin/engine", 20), job = useJob(), { toast } = useApp(), [tok, setTok] = useState(null), [ask, setAsk] = useState(false);
