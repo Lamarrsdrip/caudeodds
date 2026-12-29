@@ -24,6 +24,7 @@ log = logging.getLogger("claudeodds")
 ROOT = Path(__file__).resolve().parent.parent
 DATA = Path(os.environ.get("CLAUDEODDS_DATA", ROOT / "data"))
 SEED = ROOT / "seed"
+SS = '%"src": "ss"%'  # rows of the table that came from SportScore
 now = lambda: datetime.now(timezone.utc)
 
 
@@ -45,6 +46,7 @@ class Engine:
         self.models = {}
         self.may_train = os.environ.get("CLAUDEODDS_TRAIN", "1").strip() != "0"
         self.cache: dict = {}
+        self.asked: dict = {}  # (league, day) -> when SportScore was last asked
 
     # ---------------------------------------------------------------- learning
     def seed(self):
@@ -67,9 +69,15 @@ class Engine:
     def update_history(self, seasons: int = 1):
         r = col.update_football_history(self.st, seasons)
         self.note("football-data.co.uk", len(r["failed"]) < len(FOOTBALL) / 2, f"{r['rows']} results" + (f", missing: {', '.join(sorted(set(r['failed'])))}" if r["failed"] else ""))
-        for lg in BASKETBALL:
-            n = col.backfill_basketball(self.st, lg, 4)
-            log.info("%s backfill: %d games", lg, n)
+        for lg in BASKETBALL:  # days the engine was off
+            last = self.st.db.execute("SELECT max(date) FROM hoop WHERE league=?", (lg,)).fetchone()[0]
+            gap = (now().date() - datetime.fromisoformat(last).date()).days if last else 0
+            days = [str(now().date() - timedelta(days=i)) for i in range(1, min(gap, 14) + 1) if (now() - timedelta(days=i)).month in BASKETBALL[lg][4]]
+            if days:
+                try:
+                    log.info("%s: %d games added", lg, self.pull("basketball", lg, days))
+                except Exception as e:
+                    log.warning("%s gap: %s", lg, e)
         self.cache.clear()
 
     def model_path(self, name):
@@ -136,51 +144,104 @@ class Engine:
         return h
 
     # -------------------------------------------------------------- live feeds
+    def _days(self, lg, back, ahead) -> list[str]:
+        """Which days to ask for. Today every time, a past day until all its games are over, a coming day every six hours."""
+        out, asked, today = [], self.asked, now().date()
+        for i in range(-back, ahead + 1):
+            d = str(today + timedelta(days=i))
+            ago = time.time() - asked.get((lg, d), 0)
+            if i > 0 and ago < 6 * 3600 or i < 0 and ago < 300:
+                continue
+            if i < 0 and (lg, d) in asked and not self.st.db.execute("SELECT 1 FROM espn WHERE league=? AND substr(kickoff,1,10)=? AND state IN ('scheduled','live') AND body LIKE ?", (lg, d, SS)).fetchone():
+                continue
+            out.append(d)
+        return out
+
     def refresh(self, sport=None, leagues=None, back=2, ahead=4):
-        a, b = now() - timedelta(days=back), now() + timedelta(days=ahead)
         good, bad = 0, []
         for s, table in (("football", FOOTBALL), ("basketball", BASKETBALL)):
             for lg in table:
-                if (sport and s != sport) or (leagues and lg not in leagues):
+                if (sport and s != sport) or (leagues and lg not in leagues) or (s == "basketball" and now().month not in table[lg][4]):
                     continue
+                days = self._days(lg, back, ahead)
                 try:
-                    ev = col.scoreboard(s, lg, a, b)
-                    if ev:
-                        col.save_events(self.st, ev)
+                    self.pull(s, lg, days)
+                    self.asked.update({(lg, d): time.time() for d in days})
                     good += 1
                 except Exception as e:
                     bad.append(lg)
-                    log.warning("espn %s: %s", lg, e)
-        self.note("ESPN fixtures and scores", good > len(bad), f"{good} leagues" + (f", missing: {', '.join(bad)}" if bad else ""))
+                    log.warning("SportScore %s: %s", lg, e)
+        if not leagues:
+            self.note("SportScore fixtures and scores", good > len(bad), f"{good} leagues" + (f", missing: {', '.join(bad)}" if bad else ""))
 
-    def names(self, lg: str) -> dict[str, str]:
-        """ESPN name -> football-data name, learned once a day per league."""
-        saved = self.st.get(f"names:{lg}", {})
-        if saved.get("day") == str(now().date()):
+    def pull(self, sport, lg, days) -> int:
+        """Fetch some days of a league and save every game whose two teams we know, under our own team names."""
+        ev = col.scoreboard(sport, lg, days) if days else []
+        if not ev:
+            return 0
+        mp, rows = self.names(sport, lg, ev), []
+        for e in ev:
+            h, a = mp.get(e["home"]), mp.get(e["away"])
+            if h and a:
+                rows.append({**e, "home": h, "away": a, "id": self._same_game(sport, lg, h, a, e)})
+        col.save_events(self.st, rows)
+        return len(rows)
+
+    def _same_game(self, sport, lg, h, a, e) -> str:
+        """A game keeps the id it was first published with, whichever source it came from. Picks hang on that id."""
+        k, gap = datetime.fromisoformat(e["kickoff"]), timedelta(hours=36 if sport == "football" else 14)
+        old = self.st.get(f"names:{lg}", {}).get("map", {})  # names of the source used before SportScore
+        for i, x, y in self.st.db.execute("SELECT id,home,away FROM espn WHERE league=? AND kickoff BETWEEN ? AND ? ORDER BY id", (lg, (k - gap).isoformat(), (k + gap).isoformat())):
+            if (old.get(x, x), old.get(y, y)) == (h, a):
+                return i
+        return f"{lg}-fd-{k:%Y%m%d}-{h}-{a}".replace(" ", "_") if sport == "football" else e["id"]
+
+    def _known(self, sport, lg) -> pd.DataFrame:
+        """Our own results, up to eleven months before the newest: the names every rating is kept under."""
+        t, pts, own = ("foot", "hg,ag", " AND src<>'espn'") if sport == "football" else ("hoop", "hp AS hg,ap AS ag", "")
+        d = pd.read_sql(f"SELECT date,home,away,{pts} FROM {t} WHERE league=?{own} AND date>=(SELECT date(max(date),'-330 days') FROM {t} WHERE league=?)", self.st.db, params=(lg, lg))
+        d["date"] = pd.to_datetime(d["date"])
+        return d
+
+    def names(self, sport, lg, events=()) -> dict[str, str]:
+        """SportScore name -> our name. Learned from games both sources have, again at most once a day when a new name turns up."""
+        key = f"ss:{lg}"
+        saved = self.st.get(key, {"map": {}, "seen": [], "days": [], "at": ""})
+        new = {n for e in events for n in (e["home"], e["away"])} - set(saved["map"])
+        if not new or saved["at"] == str(now().date()):
             return saved["map"]
-        since = now() - timedelta(days=200)
-        if FOOTBALL[lg][3] and not saved:
-            try:
-                col.save_events(self.st, col.scoreboard("football", lg, since, now()))
-            except Exception as e:
-                log.warning("names %s: %s", lg, e)
-        e = pd.read_sql("SELECT kickoff,home,away,state,hs,as_ FROM espn WHERE sport='football' AND league=? AND kickoff>=?", self.st.db, params=(lg, since.isoformat()))
-        f = pd.read_sql("SELECT date,home,away,hg,ag FROM foot WHERE league=? AND date>=? AND src<>'espn'", self.st.db, params=(lg, str((now() - timedelta(days=330)).date())))
-        f["date"] = pd.to_datetime(f["date"])
-        mp = {**saved.get("map", {}), **col.match_teams(e, f)}
-        self.st.set(f"names:{lg}", {"day": str(now().date()), "map": mp})
+        known = self._known(sport, lg)
+        if known.empty:
+            return saved["map"]
+        # The fewest days that show every team a few times.
+        want, count, pick = (12 if lg != "NCAAB" else 28) if not saved["days"] else 4, {}, []
+        days = {str(d.date()): set(g.home) | set(g.away) for d, g in known[known.date >= known.date.max() - pd.Timedelta(days=120)].groupby("date")}
+        while days and len(pick) < want:
+            d = max(days, key=lambda x: (sum(count.get(t, 0) < 3 for t in days[x]), x))
+            if not any(count.get(t, 0) < 3 for t in days[d]):
+                break
+            for t in days.pop(d):
+                count[t] = count.get(t, 0) + 1
+            if d not in saved["days"]:
+                pick.append(d)
+        if sport == "basketball":  # our basketball days are New York days, an evening game is already tomorrow in UTC
+            pick = sorted(set(pick) | {str((datetime.fromisoformat(d) + timedelta(days=1)).date()) for d in pick})
+        past = col.scoreboard(sport, lg, pick)
+        row = lambda e: [e["kickoff"], e["home"], e["away"], e["state"], e["hs"], e["as_"]]
+        seen = (saved["seen"] + [row(e) for e in past if e["state"] == "final"])[-4000:]
+        feed = pd.DataFrame(seen + [row(e) for e in events], columns=["kickoff", "home", "away", "state", "hs", "as_"])
+        mp = {**saved["map"], **col.match_teams(feed, known, careful=lg == "NCAAB")}
+        self.st.set(key, {"map": mp, "seen": seen, "days": saved["days"] + pick, "at": str(now().date())})
+        lost = sorted(n for n in new if n not in mp)
+        log.info("%s: %d team names matched%s", lg, len(mp), f", not matched: {', '.join(lost[:12])}" if lost else "")
         return mp
 
     def fill_recent_results(self):
-        """football-data posts results twice a week. ESPN fills the gap in between."""
+        """football-data posts results twice a week. SportScore fills the gap in between."""
         rows = []
-        for lg in FOOTBALL:
-            mp = self.names(lg)
-            for k, h, a, hs, as_ in self.st.db.execute("SELECT kickoff,home,away,hs,as_ FROM espn WHERE sport='football' AND league=? AND state='final' AND kickoff>=?", (lg, (now() - timedelta(days=21)).isoformat())).fetchall():
-                if h in mp and a in mp and hs is not None:
-                    have = self.st.db.execute("SELECT 1 FROM foot WHERE league=? AND home=? AND away=? AND abs(julianday(date)-julianday(?))<=2", (lg, mp[h], mp[a], k[:10])).fetchone()
-                    if not have:
-                        rows.append({"league": lg, "date": k[:10], "home": mp[h], "away": mp[a], "hg": hs, "ag": as_})
+        for lg, k, h, a, hs, as_ in self.st.db.execute("SELECT league,kickoff,home,away,hs,as_ FROM espn WHERE sport='football' AND state='final' AND hs IS NOT NULL AND kickoff>=? AND body LIKE ?", ((now() - timedelta(days=21)).isoformat(), SS)).fetchall():
+            if not self.st.db.execute("SELECT 1 FROM foot WHERE league=? AND home=? AND away=? AND abs(julianday(date)-julianday(?))<=2", (lg, h, a, k[:10])).fetchone():
+                rows.append({"league": lg, "date": k[:10], "home": h, "away": a, "hg": hs, "ag": as_})
         if rows:
             self.st.add_football(pd.DataFrame(rows), "espn")
             self.cache.clear()
@@ -188,26 +249,19 @@ class Engine:
 
     # -------------------------------------------------------------- predicting
     def _events(self, sport, lg):
-        q = "SELECT body FROM espn WHERE sport=? AND league=? AND kickoff>=? AND kickoff<=?"
-        return [json.loads(r[0]) for r in self.st.db.execute(q, (sport, lg, (now() - timedelta(hours=30)).isoformat(), (now() + timedelta(days=4)).isoformat()))]
+        q = "SELECT body FROM espn WHERE sport=? AND league=? AND kickoff>=? AND kickoff<=? AND body LIKE ?"
+        return [json.loads(r[0]) for r in self.st.db.execute(q, (sport, lg, (now() - timedelta(hours=30)).isoformat(), (now() + timedelta(days=4)).isoformat(), SS))]
 
     def football_fixtures(self) -> list[dict]:
         board = col.football_price_board()
         self.note("Bookmaker price board", not board.empty, f"{len(board)} games")
         out, seen = [], set()
         for lg in FOOTBALL:
-            mp = self.names(lg)
             b = {(r.home, r.away): r._asdict() for r in board[board.league == lg].itertuples()} if len(board) else {}
             for e in self._events("football", lg):
-                h, a = mp.get(e["home"]), mp.get(e["away"])
-                if not h or not a:
-                    continue
+                h, a = e["home"], e["away"]
                 o = b.get((h, a))
                 odds = {c: o[c] for c in ("o1", "ox", "o2", "o_o25", "o_u25", "m1", "mx", "m2", "m_o25", "m_u25")} if o else None
-                if (odds is None or not odds["o1"] == odds["o1"]) and e.get("ml_h") and e.get("ml_d") and e.get("ml_a"):
-                    odds = {"o1": e["ml_h"], "ox": e["ml_d"], "o2": e["ml_a"], "m1": e["ml_h"], "mx": e["ml_d"], "m2": e["ml_a"]}
-                    if e.get("total") == 2.5 and e.get("over") and e.get("under"):
-                        odds |= {"o_o25": e["over"], "o_u25": e["under"], "m_o25": e["over"], "m_u25": e["under"]}
                 out.append({**e, "th": h, "ta": a, "odds": odds})
                 seen.add((lg, h, a))
             for (h, a), o in b.items():
@@ -311,19 +365,25 @@ class Engine:
     # ---------------------------------------------------------------- settling
     def _final(self, match_id, kickoff):
         """(score, state) for a match id, whichever source it came from."""
-        r = self.st.db.execute("SELECT state,hs,as_ FROM espn WHERE id=?", (match_id,)).fetchone()
-        late = now() - datetime.fromisoformat(kickoff) > timedelta(hours=60)
-        if r:
-            if r[0] == "final" and r[1] is not None:
-                return (r[1], r[2]), "final"
-            return None, "void" if r[0] == "off" or late else "wait"
-        if "-fd-" in match_id:
-            lg, rest = match_id.split("-fd-")
-            x = self.st.db.execute("SELECT hg,ag FROM foot WHERE league=? AND replace(home,' ','_')||'-'||replace(away,' ','_')=? AND abs(julianday(date)-julianday(?))<=1", (lg, rest[9:], kickoff[:10])).fetchone()
-            if x:
-                return (x[0], x[1]), "final"
-            late = now() - datetime.fromisoformat(kickoff) > timedelta(days=8)
-        return None, "void" if late else "wait"
+        r = self.st.db.execute("SELECT state,hs,as_,sport,league,home,away FROM espn WHERE id=?", (match_id,)).fetchone()
+        if r and r[0] == "final" and r[1] is not None:
+            return (r[1], r[2]), "final"
+        if r and r[0] == "off":
+            return None, "void"
+        x, day = None, kickoff[:10]
+        if r and r[3] == "basketball":
+            x = self.st.db.execute("SELECT hp,ap FROM hoop WHERE league=? AND home=? AND away=? AND hp IS NOT NULL AND abs(julianday(date)-julianday(?))<=1", (r[4], r[5], r[6], day)).fetchone()
+        elif r or "-fd-" in match_id:
+            if r:
+                old = self.st.get(f"names:{r[4]}", {}).get("map", {})
+                lg, teams = r[4], f"{old.get(r[5], r[5])}-{old.get(r[6], r[6])}".replace(" ", "_")
+            else:
+                lg, rest = match_id.split("-fd-")
+                teams = rest[9:]
+            x = self.st.db.execute("SELECT hg,ag FROM foot WHERE league=? AND replace(home,' ','_')||'-'||replace(away,' ','_')=? AND abs(julianday(date)-julianday(?))<=1", (lg, teams, day)).fetchone()
+        if x:
+            return (x[0], x[1]), "final"
+        return None, "void" if now() - datetime.fromisoformat(kickoff) > timedelta(days=8) else "wait"
 
     def settle(self) -> int:
         n = 0
@@ -422,6 +482,9 @@ class Engine:
 
     def run(self):
         self.guard("seed", self.seed)
+        s = self.st.get("sources", {})
+        if s.pop("ESPN fixtures and scores", None):  # not used any more
+            self.st.set("sources", s)
         if not self.st.get("history_day"):
             if self.guard("history", lambda: self.update_history(2)):
                 self.st.set("history_day", str(now().date()))
@@ -444,8 +507,9 @@ class Engine:
             elif t >= next_live:
                 live = self.live_leagues()
                 if live:
-                    self.guard("live", lambda: (self.refresh(leagues=live, back=1, ahead=1), self.cycle(full=False)))
-                next_live = time.time() + (90 if live else 600)
+                    self.guard("live", lambda: (self.refresh(leagues=live, back=1, ahead=0), self.cycle(full=False)))
+                # About one request per league each time, so more leagues means a slower beat (never over 5,800 a day).
+                next_live = time.time() + (max(90, 15 * len(live)) if live else 600)
             def ctl():
                 nonlocal next_full
                 for c in self.commands():

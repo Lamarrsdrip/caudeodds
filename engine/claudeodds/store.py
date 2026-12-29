@@ -64,7 +64,7 @@ class Store:
         return d
 
     def add_football(self, df: pd.DataFrame, src: str) -> int:
-        """Results from football-data replace the quick ESPN copy of the same game."""
+        """Results from football-data replace the quick copy of the same game (src espn, from the live score feed)."""
         df = df.copy()
         df["src"] = src
         for c in FOOT:

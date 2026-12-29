@@ -9,7 +9,7 @@ type M = Record<string, any>;
 export async function publicMatch(m: M, chances: boolean) {
   const p = m["probs"];
   return { home: m["home"], away: m["away"], league: m["league_name"], country: m["country"], sport: m["sport"], kickoff: m["kickoff"], state: m["state"] ?? "scheduled", score: m["hs"] != null ? [m["hs"], m["as"]] : null,
-    chances: p && (chances || m["state"] === "final") ? (m["sport"] === "football" ? { home: p["1"], draw: p["X"], away: p["2"] } : { home: p["H"], away: p["A"] }) : null, url: SITE + matchUrl(m) };
+    chances: p && (chances || m["state"] === "final") ? (m["sport"] === "football" ? { home: p["1"], draw: p["X"], away: p["2"] } : { home: p["H"], away: p["A"] }) : null, url: SITE + matchUrl(m), source: "Sports data: SportScore, https://sportscore.com/" };
 }
 export async function today(day = dayOf(), league?: string) {
   const s = await getSettings(), l = league ? (await leagues()).find((x) => [x.slug, x.title.toLowerCase(), x.name.toLowerCase(), x.code.toLowerCase()].includes(league.toLowerCase())) : null;

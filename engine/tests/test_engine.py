@@ -49,8 +49,7 @@ def test_ratings_never_see_the_future():
     pd.testing.assert_frame_equal(x1, x2)
 
 
-def test_prices_and_dates():
-    assert col.american("-326") == 1.307 and col.american("+263") == 3.63 and col.american("EVEN") == 2.0 and col.american(None) is None and col.american("OFF") is None
+def test_dates():
     assert col.season_code(datetime(2026, 12, 29)) == "2627" and col.season_code(datetime(2027, 3, 1), 1) == "2526"
     b = col.parse_main("Div,Date,Time,HomeTeam,AwayTeam,AvgH,AvgD,AvgA\nE0,31/12/26,20:00,Arsenal,Leeds,1.4,4.5,8\n")
     assert str(b.date[0])[:10] == "2026-12-31" and b.o1[0] == 1.4
@@ -85,7 +84,7 @@ def test_full_day(engine):
     e, feeds = engine
     assert e.st.get("training")["report"]["football"]["ok"] and e.st.get("training")["report"]["NBA"]["ok"]
     assert not e.st.get("training")["report"]["WNBA"]["ok"]
-    names = e.names("E0")
+    names = e.names("football", "E0")
     assert names["Manchester United"] == "Man United" and names["Nottingham Forest"] == "Nott'm Forest"
     cards = e.predict()
     assert {c["sport"] for c in cards} == {"football", "basketball"} and len(cards) >= 30
@@ -104,6 +103,66 @@ def test_full_day(engine):
     e.predict()
     again = {json.loads(r[0])["id"]: json.loads(r[0]) for r in e.st.db.execute("SELECT body FROM picks")}
     assert all(again[p["id"]] == p for p in picks)
+
+
+def test_games_are_listed_once_and_keep_their_id(engine):
+    e, feeds = engine
+    fx = e.football_fixtures()
+    assert len({(f["league"], f["th"], f["ta"]) for f in fx}) == len(fx) == len([g for g in feeds.games if g["sport"] == "football"])
+    assert all(f["id"].startswith(f"{f['league']}-fd-") and f["odds"] for f in fx)  # the id the price board gives the same game
+    # A game first published by the old source: the pick hangs on that id, so the result must land there.
+    g = next(g for g in feeds.games if g["league"] == "NBA")
+    k = g["k"].isoformat()
+    e.st.db.execute("DELETE FROM espn WHERE league='NBA' AND home=? AND away=?", (g["home"], g["away"]))
+    e.st.upsert("espn", ["id", "sport", "league", "kickoff", "home", "away", "state", "hs", "as_", "body"], [("NBA-401", "basketball", "NBA", k, g["home"], g["away"], "scheduled", None, None, "{}")])
+    feeds.finals[g["id"]] = (110, 99)
+    e.pull("basketball", "NBA", [k[:10]])
+    assert e._final("NBA-401", k) == ((110, 99), "final")
+    assert e.st.db.execute("SELECT count(*) FROM espn WHERE league='NBA' AND home=? AND away=? AND kickoff=?", (g["home"], g["away"], k)).fetchone()[0] == 1
+
+
+def test_live_scores_reach_the_site(engine):
+    e, feeds = engine
+    g = next(g for g in feeds.games if g["league"] == "E0")
+    soon, was = datetime.now(timezone.utc) - timedelta(minutes=27), g["k"]
+    g["k"], feeds.live[g["id"]] = soon, (2, 1)
+    e.pull("football", "E0", [str(soon.date())])
+    row = next(x for x in e.scores() if g["home"].replace(" ", "_") in x["id"])
+    assert (row["state"], row["hs"], row["as"], row["clock"]) == ("live", 2, 1, "26'") and "E0" in e.live_leagues()
+    g["k"] = was
+    del feeds.live[g["id"]]
+
+
+def test_asks_sparingly(engine):
+    e, feeds = engine
+    e.asked.clear()
+    e.refresh()
+    first, feeds.asked = len(feeds.asked), []
+    e.refresh()
+    today = str(datetime.now(timezone.utc).date())
+    assert first > 150 and len(feeds.asked) < 50 and {d for _, d in feeds.asked} == {today}
+
+
+def test_reads_the_score_feed():
+    row = lambda **x: {"home": "Port Vale", "away": "Bristol Rovers", "home_logo": "https://img.thesports.com/a.png", "away_logo": "", "home_score": "0", "away_score": "2", "status": "live", "status_text": "1st half",
+                       "live_minute": "27", "time": "2026-12-29T19:45:00+00:00", "home_slug": "port-vale", "away_slug": "bristol-rovers", "competition_slug": "english-football-league-two", **x}
+    read = lambda *m, sport="football", lg="E3", slug="english-football-league-two": col.parse_fixtures({"matches": list(m)}, sport, lg, slug)
+    a, b, c, d = read(row(), row(status_text="Half-time", live_minute=None), row(status="upcoming", home_score=None, away_score=None), row(status="postponed"))
+    assert (a["state"], a["hs"], a["as_"], a["clock"]) == ("live", 0, 2, "27'") and b["clock"] == "Half-time" and a["logo_a"] is None
+    assert (c["state"], c["hs"], c["clock"]) == ("scheduled", None, "") and (d["state"], d["hs"]) == ("off", None)
+    assert read(row(competition_slug="scottish-league-two")) == [] and read({"home": "x"}) == [] and read(row(time="soon")) == []
+    n = "national-collegiate-athletic-association"
+    assert read(row(status_text="2nd quarter", live_minute=None, competition_slug=n), sport="basketball", lg="NCAAB", slug=n)[0]["clock"] == "Live"
+
+
+def test_college_names_need_proof():
+    d = lambda i: pd.Timestamp("2026-12-01") + pd.Timedelta(days=i)
+    known = pd.DataFrame([(d(0), "Delaware Blue Hens", "Houston Cougars", 61, 80), (d(2), "Delaware State Hornets", "UMass Lowell River Hawks", 70, 66), (d(4), "Houston Cougars", "Delaware State Hornets", 90, 51),
+                          (d(6), "UMass Lowell River Hawks", "Delaware Blue Hens", 72, 75)], columns=["date", "home", "away", "hg", "ag"])
+    r = lambda i, h, a, x, y: ((d(i) + pd.Timedelta(hours=24)).isoformat() + "+00:00", h, a, "final", x, y)
+    feed = pd.DataFrame([r(0, "Delaware", "Houston University", 61, 80), r(2, "Delaware State", "Massachusetts Lowell River Hawks", 70, 66), r(4, "Houston University", "Delaware State", 90, 51),
+                         r(6, "Massachusetts Lowell River Hawks", "Delaware", 72, 75), r(6, "Georgian Court University", "Emerson Lions", 60, 44)], columns=["kickoff", "home", "away", "state", "hs", "as_"])
+    assert col.match_teams(feed, known, careful=True) == {"Delaware": "Delaware Blue Hens", "Delaware State": "Delaware State Hornets", "Houston University": "Houston Cougars", "Massachusetts Lowell River Hawks": "UMass Lowell River Hawks"}
 
 
 def test_settles_only_finished_games(engine):

@@ -106,7 +106,7 @@ Write down and show the owner:
 
 ## 3. Engine on the VPS
 
-This is the free data part. It reads football-data.co.uk and ESPN's public feed, learns, makes the picks, and sends them to the website. No API key and nothing to pay.
+This is the free data part. It reads football-data.co.uk and SportScore (`python -m claudeodds feeds` checks that this computer can reach both), learns, makes the picks, and sends them to the website. No API key and nothing to pay.
 
 1. In the admin open **Engine** and make a key. It is shown once.
 2. Copy the `engine` folder to its own place, for example `C:\ClaudeOdds\engine` or `/opt/claudeodds/engine`.
@@ -138,7 +138,7 @@ Then tell the owner, in simple words: the address, what passed, what failed, whe
 ## Later
 
 - **Update the website:** push to `main`. After changing `web/`, run `npm run web` and commit `server/public` first.
-- **Update the engine:** copy the new `engine` folder over the old one, keep `.env` and `data`, run the installer again.
+- **Update the engine:** stop the "ClaudeOdds Engine" task, copy the new `engine` folder over the old one, keep `.env`, `data` and `venv`, start the task again. Run the installer only when `requirements.txt` changed. The saved models need the package versions they were trained with, so if there is a `requirements.lock`, install that instead.
 - **Go back:** redeploy the previous commit in Hostinger. Data is not touched.
 - **Site suddenly shows errors:** first check that Hostinger still calls from the address the firewall allows, then that MongoDB is running.
 - **Google and Bing:** add the site to Search Console and Bing Webmaster Tools, paste both codes in Admin > Search and AI, submit `/sitemap.xml`.

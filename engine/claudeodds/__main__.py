@@ -1,4 +1,4 @@
-"""python -m claudeodds run | once | train | history | status"""
+"""python -m claudeodds run | once | train | history | feeds | status"""
 import json
 import logging
 import logging.handlers
@@ -36,6 +36,16 @@ def main():
     elif cmd == "history":
         e.seed()
         e.update_history(2)
+    elif cmd == "feeds":  # can this computer reach the free sources? Saves nothing.
+        from datetime import datetime, timezone
+        from . import collectors as col
+        day = str(datetime.now(timezone.utc).date())
+        for name, ask in (("football-data.co.uk", lambda: col.parse_main(col.fetch(f"{col.FD}/fixtures.csv").content.decode("utf-8", "replace"))), ("SportScore football", lambda: col.scoreboard("football", "E1", [day])),
+                          ("SportScore NBA", lambda: col.scoreboard("basketball", "NBA", [day])), ("SportScore college", lambda: col.scoreboard("basketball", "NCAAB", [day]))):
+            try:
+                print(f"{name}: OK, {len(ask())} games")
+            except Exception as err:
+                print(f"{name}: FAILED, {err}")
     elif cmd == "status":
         print(json.dumps(e.status(), indent=1))
     else:

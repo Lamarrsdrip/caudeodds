@@ -39,8 +39,10 @@ export function Matches() {
   </div>;
 }
 const short = (o) => (o.place?.where ?? "Pick").replace(" (incl. overtime)", "").replace("Double Chance", "DC").replace("Over/Under", "O/U");
+/** 26' while it is played, HT at the break, Live when the feed gives no minute. */
+const minute = (c) => (/^\d+(\+\d*)?'$/.test(c ?? "") ? c : /half.?time/i.test(c ?? "") ? "HT" : "Live");
 function MatchRow({ m }) {
-  const body = <><div className="soft small num" style={{ width: 40 }}>{m.state === "scheduled" ? clock(m.kickoff) : m.state === "live" ? <span className="win">Live</span> : m.state === "final" ? "FT" : "Off"}</div>
+  const body = <><div className="soft small num" style={{ width: 40 }}>{m.state === "scheduled" ? clock(m.kickoff) : m.state === "live" ? <span className="win">{minute(m.clock)}</span> : m.state === "final" ? "FT" : "Off"}</div>
     <div className="grow stack" style={{ gap: 4 }}>{[["home", "logo_h", "hs"], ["away", "logo_a", "as"]].map(([k, l, s]) => <div className="row" style={{ gap: 7 }} key={k}><Crest src={m[l]} name={m[k]} size={22} /><span className="cut grow">{m[k]}</span>{m.state !== "scheduled" && <b className="num">{m[s]}</b>}</div>)}{m.pick && <div className="small soft">{short(m.pick)}: <b>{m.pick.place?.tap ?? m.pick.label}</b></div>}</div>
     {m.pick ? <><Chance p={m.pick.p} size={46} />{m.state === "scheduled" && <AddPick m={m} o={m.pick} />}</> : <span className="small soft">{m.locked ? "Locked" : ""}</span>}</>;
   return <Link className="row pad" style={{ textDecoration: "none", padding: "11px 15px" }} to={m.locked ? "/app/plan" : "/app/match/" + encodeURIComponent(m.id)}>{body}</Link>;
@@ -78,7 +80,7 @@ export function Ask() {
     {job.busy && <div className="bub assistant dots" role="status" aria-label="Thinking"><i /><i /><i /></div>}
     {job.error && <div className="note bad" role="alert">{job.error}</div>}<div ref={end} /></div>
     {user.active ? <><form onSubmit={(e) => { e.preventDefault(); send(text); }}><input className="input" aria-label="Your question" placeholder="Ask about a team or a slip" maxLength={1500} value={text} onChange={(e) => setText(e.target.value)} /><button className="btn" aria-label="Send" disabled={job.busy || !text.trim()} style={{ padding: "0 13px" }}><ArrowUp size={19} /></button></form>
-      <div className="row between small soft" style={{ padding: "0 16px 10px" }}><span>{left != null && left < 10 ? `${left} questions left today` : ""}</span>{msgs.length > 0 && <button className="link small" style={{ padding: 0 }} onClick={() => job.run(async () => { await api("/chat", undefined, "DELETE"); setMsgs([]); })}>New chat</button>}</div></>
+      <div className="row between small soft" style={{ padding: "0 16px 10px" }}><span>{left != null && left < 10 ? `${left} questions left today. ` : ""}Sports data: <a href="https://sportscore.com/" target="_blank" rel="noopener">SportScore</a></span>{msgs.length > 0 && <button className="link small" style={{ padding: 0 }} onClick={() => job.run(async () => { await api("/chat", undefined, "DELETE"); setMsgs([]); })}>New chat</button>}</div></>
       : <div className="note" style={{ margin: 16 }}>Your access has ended. <Link to="/app/plan">Choose a plan</Link> to keep asking.</div>}</div>;
 }
 

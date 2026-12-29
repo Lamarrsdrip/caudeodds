@@ -28,7 +28,7 @@ export async function build() {
   await app.register(compress);
   app.addHook("onSend", async (req, reply) => {
     reply.headers({ "x-content-type-options": "nosniff", "x-frame-options": "DENY", "referrer-policy": "strict-origin-when-cross-origin",
-      "content-security-policy": "default-src 'self'; img-src 'self' data: https://a.espncdn.com; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'" });
+      "content-security-policy": "default-src 'self'; img-src 'self' data: https://a.espncdn.com https://img.thesports.com; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'" });
     if (!env.DEV) reply.header("strict-transport-security", "max-age=31536000");
     if (req.url.startsWith("/api")) reply.header("cache-control", "no-store");
   });
