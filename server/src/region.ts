@@ -182,5 +182,7 @@ export function sign(country: string): string {
   return /^[A-Z]{2,}$/i.test(s) ? s + " " : s;
 }
 /** Which bookmaker is listed first. Both are always there. */
-const SPORTY = new Set(["NG", "GH", "KE", "UG", "TZ", "ZM", "ZA", "CM"]);
+const SPORTY = new Set(["NG", "GH", "KE", "TZ", "ZM", "ZA", "CM", "MZ"]);
+/** The SportyBet site a person uses, for opening a match already searched. Empty where that site has no such page. */
+export const sportyHome = (country: string): string => (["CM", "MZ", "UG"].includes(country) ? "" : `https://www.sportybet.com/${SPORTY.has(country) ? country.toLowerCase() : "ng"}`);
 export const bookmakers = <T>(country: string, l: { sportybet: T; stake: T }) => (SPORTY.has(country) ? { sportybet: l.sportybet, stake: l.stake } : { stake: l.stake, sportybet: l.sportybet });

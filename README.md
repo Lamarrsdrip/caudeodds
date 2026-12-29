@@ -81,7 +81,7 @@ The address of the site is in `app.json` under `extra.site`. The store builds do
 ## Picks and SportyBet
 - The Picks page shows the day's **Balanced** slip, leg by leg, with **Safe** one tap away. **Matches** has every other pick, and people can build their own slip there (kept on their phone).
 - `server/src/place.ts` writes every pick in SportyBet's own words: the market and the button to tap.
-- SportyBet has no official API, and its terms do not allow robots or commercial use of its data, so nothing here reads from it. The owner makes the booking code by hand: **Admin > Picks and slips** lists what to tap, then press **Book bet** and paste the code. From then on the Bet button opens the whole slip ready. Without a code, people get the same short list to tap.
+- SportyBet has no official API, and its terms do not allow robots or commercial use of its data, so nothing here reads from it. The owner makes the booking code by hand: **Admin > Picks and slips** lists each bet with a **Find** button that opens SportyBet with that match already searched (`search` in `place.ts` picks the clearer team name). SportyBet keeps every tap in one slip. Press **Book Bet** there, then **Paste** and **Save** here. To bet it too, the owner logs in on SportyBet itself; ClaudeOdds never asks for or stores that password. From then on the Bet button opens the whole slip ready. Without a code, people get the same short list to tap.
 - Never add a way for people to give us their bookmaker password.
 
 ## The 10,197-pick test

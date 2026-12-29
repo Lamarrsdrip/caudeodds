@@ -267,6 +267,7 @@ describe("betting links and the phone app", () => {
   it("takes a code or a whole share link, and only a real Stake address", async () => {
     await D.slips.insertOne({ id: "s1", status: "open", day: "2026-01-01", kickoff: future(3), legs: [] } as never);
     const put = (b: object) => go("POST", "/api/admin/slips/s1/code", b, { cookie: admin });
+    await put({ code: "Bet with me on SportyBet! Booking code: ab12cd https://www.sportybet.com" }); expect((await D.slips.findOne({ id: "s1" }))!["code"]).toBe("AB12CD");
     await put({ code: "https://sportybet.com/?shareCode=8pgdm0" }); expect((await D.slips.findOne({ id: "s1" }))!["code"]).toBe("8PGDM0");
     expect((await put({ code: "", stake: "https://stake.com/sports/home?iid=1" })).code).toBe(200);
     for (const bad of ["https://stake.evil.com/x", "https://notstake.com/", "javascript:alert(1)"]) expect((await put({ code: "", stake: bad })).code).toBe(400);
@@ -282,6 +283,13 @@ describe("betting links and the phone app", () => {
 });
 
 describe("picks in the bookmaker's words", () => {
+  it("searches SportyBet with the name most likely to find the match", async () => {
+    const { search, placed } = await import("./place.js"), { sportyHome } = await import("./region.js");
+    expect(search("Watford", "Wolves")).toEqual(["Watford", "Wolves"]); expect(search("Ath Madrid", "Vallecano")).toEqual(["Atletico Madrid", "Rayo Vallecano"]);
+    expect(search("UAlbany Great Danes", "Columbia Lions")).toEqual(["Columbia Lions", "UAlbany Great Danes"]); expect(search("Sp Lisbon", "Arouca")[0]).toBe("Arouca"); expect(search("Inter", "Sassuolo")[0]).toBe("Sassuolo");
+    expect(placed({ market: "1", home: "Nott'm Forest", away: "Fulham" })).toMatchObject({ place: { tap: "Home", find: ["Nottingham Forest", "Fulham"] } });
+    expect(["NG", "GH", "ZA", "US", "UG", "CM"].map(sportyHome)).toEqual(["https://www.sportybet.com/ng", "https://www.sportybet.com/gh", "https://www.sportybet.com/za", "https://www.sportybet.com/ng", "", ""]);
+  });
   it("names the market and the button the way SportyBet does", async () => {
     const { place } = await import("./place.js"), w = (m: string) => { const x = place(m, "Hull", "Leeds"); return x && `${x.where}: ${x.tap}`; };
     expect(["1", "X", "2", "1X", "X2", "12"].map(w)).toEqual(["1X2: Home", "1X2: Draw", "1X2: Away", "Double Chance: Home or Draw", "Double Chance: Draw or Away", "Double Chance: Home or Away"]);

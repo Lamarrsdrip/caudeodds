@@ -11,7 +11,7 @@ import { queueQuietly, stopMail } from "../mail.js";
 import { emailReady, sendEmail, vapid } from "../notify.js";
 import { cancelOrder, MINUTES, openOrder, reportSent, shownOrder, startOrder, waysFor } from "../payments.js";
 import { backtest, freePick, publicPick, record } from "../record.js";
-import { bookmakers, countryOf, payCurrency, type PayCurrency, price, sign, zoneOf } from "../region.js";
+import { bookmakers, sportyHome, countryOf, payCurrency, type PayCurrency, price, sign, zoneOf } from "../region.js";
 import { getSecret, getSettings } from "../settings.js";
 
 const email = z.string().trim().toLowerCase().email("Enter a valid email").max(200);
@@ -30,7 +30,7 @@ const DUMMY = hash("no such account");
 export async function userRoutes(app: FastifyInstance) {
   app.get("/api/config", async (req) => {
     const s = await getSettings(), at = countryOf(req), currency = payCurrency(at);
-    return { trial_days: s.trial_days, referral_days: s.referral_days, currency, plans: s.plans.map((p) => shown(p, currency)), support: s.support, links: bookmakers(at, s.links), push_key: (await vapid()).publicKey };
+    return { trial_days: s.trial_days, referral_days: s.referral_days, currency, plans: s.plans.map((p) => shown(p, currency)), support: s.support, links: bookmakers(at, s.links), sporty: sportyHome(at), push_key: (await vapid()).publicKey };
   });
   app.get("/api/record", async () => {
     const [all, month, recent, recentSlips, bt] = await Promise.all([record(), record(30),

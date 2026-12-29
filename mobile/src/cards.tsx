@@ -25,6 +25,7 @@ export function ChooseBookmaker({ onClose, then }: { onClose: () => void; then?:
 /** With a booking code the whole slip opens ready. Without one, a short list says what to tap. */
 export function BetButton({ slip, legs }: { slip?: Slip; legs?: Placed[] }) {
   const { user, config, say } = useApp(), [ask, setAsk] = useState(false), [how, setHow] = useState<{ b: Bookmaker; url: string } | null>(null), mine = user?.bookmaker, all: Placed[] = slip?.legs ?? legs ?? [];
+  const finds = how?.b === "sportybet" ? config?.sporty : "";
   const open = (url: string, b: Bookmaker) => Linking.openURL(url).catch(() => say(`Could not open ${BOOK[b]}`));
   const go = (b: Bookmaker) => {
     const ready = b === "sportybet" ? slip?.code && "https://sportybet.com/?shareCode=" + slip.code : slip?.stake, url = config?.links[b];
@@ -32,9 +33,9 @@ export function BetButton({ slip, legs }: { slip?: Slip; legs?: Placed[] }) {
     return url ? setHow({ b, url }) : say("No connection. Try again.");
   };
   return <><Btn small onPress={() => (mine ? go(mine) : setAsk(true))}>{mine ? `Bet on ${BOOK[mine]}` : "Place this bet"}</Btn>{ask && <ChooseBookmaker onClose={() => setAsk(false)} then={go} />}
-    {how && <Sheet title={`On ${BOOK[how.b]}`} onClose={() => setHow(null)}><Soft>{all.length > 1 ? "Find each match and tap these. We copy the list for you." : "Find the match and tap this. We copy it for you."}</Soft>
-      {all.map((l, i) => <Row key={i} style={{ alignItems: "flex-start" }}><View style={{ width: 24, height: 24, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: "#86e3b1" }}><T w="b" size={13}>{i + 1}</T></View><View style={{ flex: 1 }}><T size={15}>{l.home} v {l.away}</T>{l.place && <Soft>{l.place.where}</Soft>}<T w="b" size={17}>{l.place?.tap ?? l.label}</T></View></Row>)}
-      <Btn onPress={async () => { await Clipboard.setStringAsync(listText(all)).catch(() => undefined); void open(how.url, how.b); }}>{`Copy and open ${BOOK[how.b]}`}</Btn></Sheet>}</>;
+    {how && <Sheet title={`On ${BOOK[how.b]}`} onClose={() => setHow(null)}><Soft>{finds ? `Press Find, then tap the bet shown here.${all.length > 1 ? " SportyBet keeps them all in one slip." : ""}` : "Find each match and tap these. We copy the list for you."}</Soft>
+      {all.map((l, i) => <Row key={i} style={{ alignItems: "flex-start" }}><View style={{ width: 24, height: 24, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: "#86e3b1" }}><T w="b" size={13}>{i + 1}</T></View><View style={{ flex: 1 }}><T size={15}>{l.home} v {l.away}</T>{l.place && <Soft>{l.place.where}</Soft>}<T w="b" size={17}>{l.place?.tap ?? l.label}</T></View>{finds && l.place?.find && <Btn small kind="line" onPress={() => void open(`${finds}/m/search?key=${encodeURIComponent(l.place!.find![0])}`, "sportybet")}>Find</Btn>}</Row>)}
+      <Btn onPress={async () => { await Clipboard.setStringAsync(listText(all)).catch(() => undefined); void open(how.url, how.b); }}>{`Copy the list and open ${BOOK[how.b]}`}</Btn></Sheet>}</>;
 }
 export function TrackSheet({ item, onClose }: { item: { id: string; label: string; title: string; p: number; price: number | null }; onClose: () => void }) {
   const { say, user } = useApp(), job = useJob(), [odds, setOdds] = useState(item.price?.toFixed(2) ?? ""), [stake, setStake] = useState(""), o = Number(odds.replace(",", ".")), s = Number(stake.replace(/\D/g, "")), low = o > 1 && o * item.p < 1;

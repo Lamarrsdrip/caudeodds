@@ -80,12 +80,12 @@ export async function adminRoutes(app: FastifyInstance) {
     });
     a.post("/api/admin/slips/:id/code", async (r) => {
       // Accept what people really copy: the code, or the whole share link.
-      const b = z.object({ code: z.string().trim().max(300).transform((s) => (/shareCode=([A-Za-z0-9]+)/.exec(s)?.[1] ?? s).toUpperCase()).pipe(z.string().regex(/^[A-Z0-9]{0,16}$/, "A SportyBet code has letters and numbers only")),
+      const b = z.object({ code: z.string().trim().max(300).transform((s) => (/shareCode=([A-Za-z0-9]+)/.exec(s)?.[1] ?? /[Cc][Oo][Dd][Ee]\W{1,4}((?=[A-Za-z]*\d)[A-Za-z0-9]{5,10}|[A-Z0-9]{5,10})\b/.exec(s)?.[1] ?? s).toUpperCase()).pipe(z.string().regex(/^[A-Z0-9]{0,16}$/, "A SportyBet code has letters and numbers only")),
         stake: z.string().trim().max(400).refine((s) => !s || /^https:\/\/(www\.)?stake\.(com|bet|games|pet|bz|mx|us|ca|com\.br|com\.co)\//.test(s), "Paste the share link from Stake").default("") }).parse(r.body);
       const s = await slips.updateOne({ id: id(r), status: "open" }, { $set: { code: b.code || null, stake: b.stake || null } });
       if (!s.matchedCount) throw new HttpError(409, "That slip is already settled");
       await log(who(r), "slip.code", { id: id(r), code: b.code });
-      return { ok: true };
+      return { ok: true, code: b.code };
     });
 
     a.get("/api/admin/engine", async () => {
