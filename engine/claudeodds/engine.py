@@ -43,6 +43,7 @@ class Engine:
         self.site = os.environ.get("CLAUDEODDS_SITE", "").rstrip("/")
         self.token = os.environ.get("CLAUDEODDS_WORKER_TOKEN", "")
         self.models = {}
+        self.may_train = os.environ.get("CLAUDEODDS_TRAIN", "1").strip() != "0"
         self.cache: dict = {}
 
     # ---------------------------------------------------------------- learning
@@ -84,6 +85,9 @@ class Engine:
 
     def train(self) -> dict:
         """Learn again from everything, and keep the new brain only if it passes."""
+        if not self.may_train:
+            log.warning("training is off here (CLAUDEODDS_TRAIN=0): train elsewhere and copy data/model_*.joblib in")
+            return {}
         report = {}
         d = self.st.football()
         X, _ = fb.build_features(d)
@@ -123,8 +127,8 @@ class Engine:
         joblib.dump(model, p, compress=3)
         self.models[name] = model
 
-    def _hoops(self, lg) -> pd.DataFrame:
-        h = self.st.basketball(lg)
+    def _hoops(self, lg, cols=None) -> pd.DataFrame:
+        h = self.st.basketball(lg, cols)
         if len(h):  # exhibition sides (All-Star etc.) never play enough games to be real teams
             c = pd.concat([h.home, h.away]).value_counts()
             real = set(c[c >= (15 if lg != "NCAAB" else 8)].index)
@@ -218,7 +222,7 @@ class Engine:
         fx, model = self.football_fixtures(), self.model("football")
         if fx and model:
             if "foot" not in self.cache:
-                self.cache["foot"] = fb.build_features(self.st.football())[1]
+                self.cache["foot"] = fb.build_ratings(self.st.football(cols=fb.RATING_COLS))
             r: fb.FootballRatings = self.cache["foot"]
             fx = [f for f in fx if f["state"] == "scheduled" and min(r.team(f["league"], f["th"]).n, r.team(f["league"], f["ta"]).n) >= 6]
             if fx:
@@ -238,7 +242,7 @@ class Engine:
             if not ev:
                 continue
             if lg not in self.cache:
-                self.cache[lg] = bb.build_features(self._hoops(lg))[1]
+                self.cache[lg] = bb.build_ratings(self._hoops(lg, bb.RATING_COLS))
             r = self.cache[lg]
             ev = [e for e in ev if e["home"] in r.teams and e["away"] in r.teams]
             if not ev:

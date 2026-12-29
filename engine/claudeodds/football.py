@@ -151,6 +151,19 @@ class FootballRatings:
             del t.recent[:-6]
 
 
+RATING_COLS = ["league", "date", "home", "away", "hg", "ag", "hst", "ast", "hc", "ac"]
+
+
+def build_ratings(df: pd.DataFrame) -> FootballRatings:
+    """The same replay as build_features, without making the feature rows predicting throws away."""
+    r = FootballRatings()
+    cols = [df[c].to_numpy() for c in ("league", "home", "away", "hg", "ag", "hst", "ast", "hc", "ac")]
+    days = df["date"].dt.to_pydatetime()
+    for q in range(len(df)):
+        r.update(cols[0][q], cols[1][q], cols[2][q], days[q], *(float(c[q]) for c in cols[3:]))
+    return r
+
+
 def build_features(df: pd.DataFrame) -> tuple[pd.DataFrame, FootballRatings]:
     """df sorted by date: league,date,home,away,hg,ag,hst,ast,hc,ac."""
     r = FootballRatings()

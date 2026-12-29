@@ -7,8 +7,11 @@ import sys
 
 # Learning uses every core if nobody stops it. This engine often shares a VPS with trading
 # terminals, so it takes half at most. Must be set before numpy and scikit-learn load.
+# CLAUDEODDS_THREADS in engine/.env lowers it further (1 on a VPS that is short of memory).
+_env = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), ".env")
+_threads = next((ln.split("=", 1)[1].strip().strip('"') for ln in open(_env, encoding="utf-8-sig") if ln.startswith("CLAUDEODDS_THREADS=")), "") if os.path.exists(_env) else ""
 for k in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
-    os.environ.setdefault(k, str(max(1, (os.cpu_count() or 2) // 2)))
+    os.environ.setdefault(k, _threads or str(max(1, (os.cpu_count() or 2) // 2)))
 
 from .engine import DATA, Engine  # noqa: E402
 

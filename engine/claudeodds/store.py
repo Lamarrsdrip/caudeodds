@@ -46,18 +46,21 @@ class Store:
         self.db.commit()
         return len(rows)
 
-    def football(self, since: str = "2005-07-01") -> pd.DataFrame:
-        d = pd.read_sql("SELECT * FROM foot WHERE date>=? AND hg IS NOT NULL ORDER BY date,league,home", self.db, params=(since,))
+    def football(self, since: str = "2005-07-01", cols: list[str] | None = None) -> pd.DataFrame:
+        """cols narrows the read to what the caller needs: predicting only replays ratings, not the odds columns."""
+        d = pd.read_sql(f"SELECT {','.join(cols or FOOT)} FROM foot WHERE date>=? AND hg IS NOT NULL ORDER BY date,league,home", self.db, params=(since,))
         d["date"] = pd.to_datetime(d["date"])
         for c in FOOT[4:-1]:
-            d[c] = pd.to_numeric(d[c], errors="coerce")
+            if c in d:
+                d[c] = pd.to_numeric(d[c], errors="coerce")
         return d
 
-    def basketball(self, league: str) -> pd.DataFrame:
-        d = pd.read_sql("SELECT * FROM hoop WHERE league=? AND hp IS NOT NULL ORDER BY date,home", self.db, params=(league,))
+    def basketball(self, league: str, cols: list[str] | None = None) -> pd.DataFrame:
+        d = pd.read_sql(f"SELECT {','.join(cols or HOOP)} FROM hoop WHERE league=? AND hp IS NOT NULL ORDER BY date,home", self.db, params=(league,))
         d["date"] = pd.to_datetime(d["date"])
         for c in HOOP[4:]:
-            d[c] = pd.to_numeric(d[c], errors="coerce")
+            if c in d:
+                d[c] = pd.to_numeric(d[c], errors="coerce")
         return d
 
     def add_football(self, df: pd.DataFrame, src: str) -> int:

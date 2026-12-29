@@ -97,6 +97,20 @@ class BasketballRatings:
             del t.recent[:-6]
 
 
+RATING_COLS = ["league", "date", "home", "away", "hp", "ap", "neutral"]
+
+
+def build_ratings(df: pd.DataFrame) -> BasketballRatings:
+    """The same replay as build_features, without making the feature rows predicting throws away."""
+    r = BasketballRatings(float((df.hp + df.ap).head(300).mean() / 2) if len(df) else 100.0)
+    days = df.date.dt.to_pydatetime()
+    H, A, hp, ap = df.home.to_numpy(), df.away.to_numpy(), df.hp.to_numpy(float), df.ap.to_numpy(float)
+    N = df.neutral.fillna(False).astype(bool).to_numpy() if "neutral" in df else np.zeros(len(df), bool)
+    for q in range(len(df)):
+        r.update(H[q], A[q], days[q], hp[q], ap[q], N[q])
+    return r
+
+
 def build_features(df: pd.DataFrame):
     base = float((df.hp + df.ap).head(300).mean() / 2) if len(df) else 100.0
     r = BasketballRatings(base)
