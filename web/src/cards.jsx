@@ -1,11 +1,11 @@
 import { ChevronDown, Lock } from "lucide-react";
 import { BetButton } from "./bet.jsx";
+import { AddAll, AddPick } from "./myslip.jsx";
 import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { Chance, Duo, ScoreMap } from "./art.jsx";
 import { burst } from "./pop.js";
 import { api, clock, pct, Seg, Sheet, useApp, useJob } from "./lib.jsx";
-import { AddPick } from "./myslip.jsx";
 
 export const Status = ({ s, live }) => s === "won" ? <span className="tag won">Won</span> : s === "lost" ? <span className="tag lost">Lost</span> : s === "void" ? <span className="tag">Void</span>
   : live?.state === "live" ? <span className="tag on">{live.hs}–{live.as} · {live.clock}</span> : null;
@@ -14,19 +14,18 @@ export const Price = ({ o, value }) => o.price_known ? <span className="nob">Odd
 /** The market and the button, in SportyBet's words. */
 export const Where = ({ o }) => (o.place ? <span>{o.place.where}: <b className="nob">{o.place.tap}</b></span> : <span />);
 
-export function PickCard({ p, leg, add }) {
+export function PickCard({ p, leg }) {
   const [open, setOpen] = useState(false), [bet, setBet] = useState(false), started = Date.parse(p.kickoff) < Date.now(), value = p.kind === "value";
   if (p.locked) return <div className="lockrow"><Lock size={16} className="soft" aria-hidden="true" /><div className="grow"><div className="small"><b>{p.league_name}</b> <span className="soft">{clock(p.kickoff)}</span></div><div className="ghost" style={{ width: "62%", marginTop: 6 }} /></div></div>;
   const price = value ? p.best_price : p.price, before = !started && p.status === "open";
-  return <article className="pick">
+  return <article className={"pick" + (before ? " can" : "")}>
     <button className="body" aria-expanded={open} onClick={() => setOpen(!open)}>
       <div className="row between small"><span className="soft cut grow">{p.league_name}, {clock(p.kickoff)}</span><span className="row" style={{ gap: 6 }}>{p.free && <span className="tag on">Free today</span>}{value && p.status === "open" && <span className="tag">Value</span>}<Status s={p.status} live={p.live} /></span></div>
       <div className="pickrow"><Duo p={p} /><div><h3>{p.label}</h3><div className="small soft">{p.home} {Array.isArray(p.score) ? <b className="num" style={{ color: "var(--ink)" }}>{p.score.join("–")}</b> : "v"} {p.away}</div></div><Chance p={p.p} price={p.price_known ? price : null} /></div>
       <div className="row between small"><Where o={p} /><span className="row" style={{ gap: 6 }}><Price o={p} value={value} /><ChevronDown size={17} className="soft" style={{ transform: open ? "rotate(180deg)" : "" }} aria-hidden="true" /></span></div>
-    </button>
+    </button>{before && <AddPick m={{ id: p.match_id, home: p.home, away: p.away, kickoff: p.kickoff }} o={{ ...p, price }} />}
     {open && <div className="stack tight small">{p.place?.means && <p>{p.place.means}</p>}{p.live?.grid && <ScoreMap grid={p.live.grid} home={p.home} away={p.away} />}{p.reasons?.length > 0 && <ul>{p.reasons.map((r) => <li key={r}>{r}</li>)}</ul>}
       <div className="row wrap">{before && <BetButton legs={[p]} />}<Link className="btn line mini" to={"/app/match/" + encodeURIComponent(p.match_id)}>All chances</Link>{before && !leg && <button className="btn line mini" onClick={() => setBet(true)}>Track</button>}</div></div>}
-    {add && before && <div className="row"><AddPick wide m={{ id: p.match_id, home: p.home, away: p.away, kickoff: p.kickoff }} o={{ market: p.market, label: p.label, place: p.place, p: p.p, price }} /></div>}
     {bet && <BetSheet item={{ id: p.id, title: `${p.home} v ${p.away}`, label: p.label, p: p.p, price: p.price_known ? price : null }} onClose={() => setBet(false)} />}
   </article>;
 }
@@ -38,7 +37,7 @@ export function DaySlip({ slips }) {
   return <section className="card list"><div className="row between pad">{order.length > 1 ? <Seg label="Which picks" value={s.key} onChange={setKey} options={order.map((x) => [x.key, x.name])} /> : <b>{s.name}</b>}<span className="row" style={{ gap: 7 }}><Status s={s.status} /><span className="small soft">Odds</span><b className="num" style={{ fontSize: 23 }}>{s.price.toFixed(2)}</b></span></div>
     {s.locked ? <div className="lockrow"><Lock size={16} className="soft" aria-hidden="true" /><span className="grow">{n} picks for members</span></div> : s.legs.map((l) => <PickCard key={l.id} p={l} leg />)}
     <div className="pad stack"><p className="small">All {n} must land to win. We give that a <b>{pct(s.p)}</b> chance, about 1 time in {Math.max(2, Math.round(1 / s.p))}.</p>
-      {before && !s.locked && <div className="row"><BetButton big slip={s} /><button className="btn line" onClick={() => setBet(true)}>Track</button></div>}</div>
+      {before && !s.locked && <><div className="row"><BetButton big slip={s} /></div><div className="row half"><AddAll picks={s.legs.map((l) => ({ ...l, id: l.match_id }))} /><button className="btn line" onClick={() => setBet(true)}>Track</button></div></>}</div>
     {bet && <BetSheet item={{ id: s.id, title: `${n} picks`, label: s.name + " slip", p: s.p, price: s.price }} onClose={() => setBet(false)} />}</section>;
 }
 

@@ -1,9 +1,9 @@
 {
-  "_style-BAsliSau.js": {
-    "file": "assets/style-BAsliSau.js",
+  "_style--uaWaQFc.js": {
+    "file": "assets/style--uaWaQFc.js",
     "name": "style",
     "css": [
-      "assets/style-BFr2i0GE.css"
+      "assets/style-CKhcgjhn.css"
     ],
     "assets": [
       "assets/archivo-latin-ext-wdth-normal-DoIm6L5f.woff2",
@@ -15,17 +15,17 @@
       "assets/gabarito-extra-wght-normal-CnmPR7Oh.woff2"
     ]
   },
-  "_style-BFr2i0GE.css": {
-    "file": "assets/style-BFr2i0GE.css",
-    "src": "_style-BFr2i0GE.css"
+  "_style-CKhcgjhn.css": {
+    "file": "assets/style-CKhcgjhn.css",
+    "src": "_style-CKhcgjhn.css"
   },
   "index.html": {
-    "file": "assets/main-DqHwxfrX.js",
+    "file": "assets/main-ClTkifXx.js",
     "name": "main",
     "src": "index.html",
     "isEntry": true,
     "imports": [
-      "_style-BAsliSau.js"
+      "_style--uaWaQFc.js"
     ],
     "dynamicImports": [
       "node_modules/qrcode-generator/qrcode.js",
@@ -61,7 +61,7 @@
     "src": "node_modules/@fontsource-variable/gabarito/files/gabarito-latin-wght-normal.woff2"
   },
   "node_modules/qrcode-generator/qrcode.js": {
-    "file": "assets/qrcode-DFFvNebk.js",
+    "file": "assets/qrcode-B6G9oA2y.js",
     "name": "qrcode",
     "src": "node_modules/qrcode-generator/qrcode.js",
     "isDynamicEntry": true,
@@ -70,7 +70,7 @@
     ]
   },
   "src/admin.jsx": {
-    "file": "assets/admin-PJfMHx-w.js",
+    "file": "assets/admin-C7HJohEC.js",
     "name": "admin",
     "src": "src/admin.jsx",
     "isDynamicEntry": true,
@@ -79,12 +79,12 @@
     ]
   },
   "src/site.js": {
-    "file": "assets/site-mz0Xh_Xn.js",
+    "file": "assets/site-qcSfgjrN.js",
     "name": "site",
     "src": "src/site.js",
     "isEntry": true,
     "imports": [
-      "_style-BAsliSau.js"
+      "_style--uaWaQFc.js"
     ]
   }
 }

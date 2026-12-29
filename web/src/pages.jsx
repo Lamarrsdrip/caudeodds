@@ -8,7 +8,7 @@ import { AddPick } from "./myslip.jsx";
 import { api, Bar, clock, date, Empty, Fail, dayOf, pct, Seg, Spin, stakes, useApp, useJob, useLoad } from "./lib.jsx";
 
 const DAYS = [[-1, "Yesterday"], [0, "Today"], [1, "Tomorrow"]];
-const SPORTS = [["top", "Best"], ["football", "Football"], ["basketball", "Basketball"]];
+const SPORTS = [["football", "Football"], ["basketball", "Basketball"]];
 
 export function Picks() {
   const [d, setD] = useState(0), { user } = useApp(), { data, error, reload } = useLoad("/today?day=" + dayOf(d), 60);
@@ -24,18 +24,17 @@ export function Picks() {
 }
 
 export function Matches() {
-  const [sp, setSp] = useSearchParams(), d = Math.min(3, Math.max(0, Number(sp.get("day")) || 0)), sport = ["football", "basketball"].includes(sp.get("sport")) ? sp.get("sport") : "top", [q, setQ] = useState("");
-  const go = (k, v) => { const n = new URLSearchParams(sp); n.set(k, v); setSp(n, { replace: true }); }, setD = (v) => go("day", v), setSport = (v) => go("sport", v), best = sport === "top";
-  const { data, error, reload } = useLoad(best ? `/today?day=${dayOf(d)}` : `/matches?day=${dayOf(d)}&sport=${sport}`, 60);
-  const strong = useMemo(() => { const t = q.trim().toLowerCase(), seen = new Set(); return [...(data?.daily ?? []), ...(data?.value ?? [])].filter((p) => !seen.has(p.id) && seen.add(p.id) && (!t || (!p.locked && `${p.home} ${p.away} ${p.league_name}`.toLowerCase().includes(t)))); }, [data, q]);
+  const [sp, setSp] = useSearchParams(), d = Math.min(3, Math.max(0, Number(sp.get("day")) || 0)), sport = sp.get("sport") === "basketball" ? "basketball" : "football", [q, setQ] = useState("");
+  const go = (k, v) => { const n = new URLSearchParams(sp); n.set(k, v); setSp(n, { replace: true }); }, setD = (v) => go("day", v), setSport = (v) => go("sport", v);
+  const { data, error, reload } = useLoad(`/matches?day=${dayOf(d)}&sport=${sport}`, 60);
   const groups = useMemo(() => {
     const g = new Map(), t = q.trim().toLowerCase();
     for (const m of data?.matches ?? []) if (!t || `${m.home} ${m.away} ${m.league_name} ${m.country}`.toLowerCase().includes(t)) { const k = m.country + ", " + m.league_name; g.set(k, [...(g.get(k) ?? []), m]); }
     return [...g];
   }, [data, q]);
-  return <div className="stack" style={{ maxWidth: 1028, margin: "auto" }}><Stage title="Matches"><Seg label="Show" value={sport} onChange={setSport} options={SPORTS} /><Seg label="Day" value={d} onChange={setD} options={[[0, "Today"], [1, "Tomorrow"], [2, date(Date.now() + 2 * 864e5, { weekday: "short" })], [3, date(Date.now() + 3 * 864e5, { weekday: "short" })]]} /></Stage>
+  return <div className="stack" style={{ maxWidth: 1028, margin: "auto" }}><Stage title="Matches"><Seg label="Sport" value={sport} onChange={setSport} options={SPORTS} /><Seg label="Day" value={d} onChange={setD} options={[[0, "Today"], [1, "Tomorrow"], [2, date(Date.now() + 2 * 864e5, { weekday: "short" })], [3, date(Date.now() + 3 * 864e5, { weekday: "short" })]]} /></Stage>
     <div className="stack" style={{ width: "100%", maxWidth: 776, margin: "0 auto" }}><input className="input" type="search" placeholder="Find a team or league" aria-label="Find a team or league" value={q} onChange={(e) => setQ(e.target.value)} />
-    {error && !data ? <Fail error={error} retry={reload} /> : !data ? <Spin /> : best ? (strong.length ? <div className="card list">{strong.map((p) => <PickCard key={p.id} p={p} add />)}</div> : <Empty title={q ? "No match found" : "No picks here yet"}>{q ? "Try a shorter name." : "Look under Football or Basketball for every game."}</Empty>) : !groups.length ? <Empty title={q ? "No match found" : "No games listed"}>{q ? "Try a shorter name." : "Try another day."}</Empty>
+    {error && !data ? <Fail error={error} retry={reload} /> : !data ? <Spin /> : !groups.length ? <Empty title={q ? "No match found" : "No games listed"}>{q ? "Try a shorter name." : "Try another day."}</Empty>
       : groups.map(([name, list]) => <section key={name} className="stack tight"><h2 className="small soft" style={{ marginTop: 8 }}>{name}</h2><div className="card list">{list.map((m) => <MatchRow key={m.id} m={m} />)}</div></section>)}</div>
   </div>;
 }
