@@ -1,0 +1,14 @@
+{
+  "name": "claudeodds",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "description": "ClaudeOdds website. Hostinger runs: npm install, npm run build, npm start.",
+  "engines": { "node": ">=22.0.0" },
+  "scripts": {
+    "build": "npm --prefix server ci --include=dev && npm --prefix server run build",
+    "start": "node server/dist/index.js",
+    "web": "npm --prefix web ci && npm --prefix web run build",
+    "test": "npm --prefix server test"
+  }
+}

@@ -1,0 +1,115 @@
+{
+ "from": "2023-07-01",
+ "to": "2026-09-03",
+ "football": {
+  "matches": 29190,
+  "winner_hit": 0.5019,
+  "bookmaker_hit": 0.5019,
+  "daily": {
+   "banker": {
+    "picks": 6136,
+    "claimed": 0.8185,
+    "hit": 0.8129
+   },
+   "strong": {
+    "picks": 3274,
+    "claimed": 0.74,
+    "hit": 0.7346
+   }
+  }
+ },
+ "basketball": {
+  "matches": 1312,
+  "winner_hit": 0.6471,
+  "daily": {
+   "banker": {
+    "picks": 1063,
+    "claimed": 0.8124,
+    "hit": 0.8203
+   }
+  }
+ },
+ "daily": {
+  "banker": {
+   "picks": 7199,
+   "claimed": 0.8176,
+   "hit": 0.814
+  },
+  "strong": {
+   "picks": 3274,
+   "claimed": 0.74,
+   "hit": 0.7346
+  }
+ },
+ "days": 947,
+ "daily_picks": 10475,
+ "daily_hit": 0.7892,
+ "daily_roi": -0.0462,
+ "slips": {
+  "safe": {
+   "count": 777,
+   "hit": 0.4299,
+   "claimed": 0.4223,
+   "avg_price": 2.1,
+   "roi": -0.1058
+  },
+  "balanced": {
+   "count": 751,
+   "hit": 0.1851,
+   "claimed": 0.176,
+   "avg_price": 4.77,
+   "roi": -0.124
+  }
+ },
+ "value": {
+  "bets": 5406,
+  "roi": 0.0265,
+  "error": 0.0185
+ },
+ "calibration": [
+  {
+   "claimed": 0.633,
+   "real": 0.635,
+   "n": 717
+  },
+  {
+   "claimed": 0.677,
+   "real": 0.669,
+   "n": 1975
+  },
+  {
+   "claimed": 0.732,
+   "real": 0.73,
+   "n": 4026
+  },
+  {
+   "claimed": 0.776,
+   "real": 0.769,
+   "n": 12366
+  },
+  {
+   "claimed": 0.82,
+   "real": 0.818,
+   "n": 11145
+  },
+  {
+   "claimed": 0.871,
+   "real": 0.877,
+   "n": 269
+  }
+ ],
+ "markets": {
+  "O15": 7137,
+  "U35": 7068,
+  "1X": 5866,
+  "X2": 3712,
+  "1": 2250,
+  "HH": 1256,
+  "2": 653,
+  "O25": 437,
+  "U25": 277,
+  "H": 43,
+  "A": 13,
+  "O35": 1
+ }
+}
