@@ -216,7 +216,14 @@ def scoreboard(sport: str, league: str, start: datetime, end: datetime) -> list[
     if not slug:
         return []
     path = "soccer" if sport == "football" else "basketball"
-    return parse_events(fetch(f"{ESPN}/{path}/{slug}/scoreboard?limit=1000&dates={start:%Y%m%d}-{end:%Y%m%d}{extra}").json(), sport, league)
+    # ESPN answers 400 to a date range (dates=A-B) since late 2026, so ask one day at a time.
+    out: dict[str, dict] = {}
+    day = start.replace(hour=0, minute=0, second=0, microsecond=0)
+    while day.date() <= end.date():
+        for e in parse_events(fetch(f"{ESPN}/{path}/{slug}/scoreboard?limit=1000&dates={day:%Y%m%d}{extra}").json(), sport, league):
+            out[e["id"]] = e
+        day += timedelta(days=1)
+    return list(out.values())
 
 
 def save_events(st: Store, rows: list[dict]) -> None:
