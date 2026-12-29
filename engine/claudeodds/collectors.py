@@ -216,13 +216,23 @@ def scoreboard(sport: str, league: str, start: datetime, end: datetime) -> list[
     if not slug:
         return []
     path = "soccer" if sport == "football" else "basketball"
-    # ESPN answers 400 to a date range (dates=A-B) since late 2026, so ask one day at a time.
+    # ESPN answers 400 to a date range (dates=A-B) since late 2026. Short spans go one day at a time;
+    # long ones (learning team names over 200 days) one calendar month at a time, cut back to the span.
     out: dict[str, dict] = {}
-    day = start.replace(hour=0, minute=0, second=0, microsecond=0)
-    while day.date() <= end.date():
-        for e in parse_events(fetch(f"{ESPN}/{path}/{slug}/scoreboard?limit=1000&dates={day:%Y%m%d}{extra}").json(), sport, league):
-            out[e["id"]] = e
-        day += timedelta(days=1)
+    if (end.date() - start.date()).days > 10:
+        keys, m = [], start.replace(day=1)
+        while m.date() <= end.date():
+            keys.append(f"{m:%Y%m}")
+            m = (m + timedelta(days=32)).replace(day=1)
+        lo, hi = start.date().isoformat(), end.date().isoformat()
+        keep = lambda e: lo <= e["kickoff"][:10] <= hi
+    else:
+        keys = [f"{start + timedelta(days=i):%Y%m%d}" for i in range((end.date() - start.date()).days + 1)]
+        keep = lambda e: True
+    for k in keys:
+        for e in parse_events(fetch(f"{ESPN}/{path}/{slug}/scoreboard?limit=1000&dates={k}{extra}").json(), sport, league):
+            if keep(e):
+                out[e["id"]] = e
     return list(out.values())
 
 
