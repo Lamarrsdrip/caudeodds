@@ -180,6 +180,14 @@ describe("public pages for search and AI", () => {
     expect(JSON.stringify(api)).not.toContain("0.61"); expect(JSON.stringify(api)).not.toContain("SECRET-REASON");
     await go("PUT", "/api/admin/settings", { public_chances: true }, { cookie: admin });
   });
+  it("gives returning phones the new app page after an update", async () => {
+    const get = (tag?: string) => app.inject({ method: "GET", url: "/app/matches", headers: tag ? { "if-none-match": tag } : {} }), first = await get(), tag = String(first.headers["etag"]);
+    expect(first.statusCode).toBe(200); expect(first.body).toMatch(/assets\/main-[\w-]+\.js/); expect(first.headers["cache-control"]).toBe("no-cache"); expect(first.headers["last-modified"]).toBeUndefined();
+    expect((await get(tag)).statusCode).toBe(304); expect((await get("W/" + tag)).statusCode).toBe(304);
+    // The tag phones hold from before was only size and date. It must never count as the same page.
+    const old = await get(`W/"${first.rawPayload.length.toString(16)}-19b6a1f0c00"`); expect(old.statusCode).toBe(200); expect(old.body).toBe(first.body);
+    const file = /\/assets\/main-[\w-]+\.js/.exec(first.body)![0]; expect((await app.inject({ method: "GET", url: file })).headers["cache-control"]).toContain("immutable");
+  });
   it("answers real 404s, one address per page, and lists pages in the sitemap", async () => {
     expect((await page("/nothing-here")).code).toBe(404); expect((await page("/predictions/moon-league")).code).toBe(404); expect((await page("/%E0%A4%A")).code).toBeGreaterThanOrEqual(400);
     expect((await page("/stats/")).to).toBe("/stats"); expect((await page("//evil.example/")).to ?? "/").toMatch(/^\/(?!\/)/); expect((await page("/predictions/today")).to).toBe("/predictions");
