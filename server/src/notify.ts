@@ -1,6 +1,6 @@
 import nodemailer from "nodemailer";
 import * as webpush from "web-push";
-import { devices, getKv, pushSubs, setKv, users } from "./db.js";
+import { devices, getKv, picks, pushSubs, setKv, users } from "./db.js";
 import { env } from "./env.js";
 import { getSecret, getSettings } from "./settings.js";
 
@@ -48,4 +48,18 @@ ${button ? `<a href="${esc(button.url)}" style="display:inline-block;background:
   const t = nodemailer.createTransport({ host: s.smtp_host, port: 465, secure: true, auth: { user: s.smtp_email, pass }, connectionTimeout: 10_000 });
   await t.sendMail({ from: `ClaudeOdds <${s.smtp_email}>`, to, subject, html, text: lines.join("\n\n") + (button ? "\n\n" + button.url : "") + (stop ? "\n\nStop these emails: " + stop : ""), ...(stop ? { headers: { "List-Unsubscribe": `<${stop}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" } } : {}) });
   return true;
+}
+
+/** Picks about to start: one alert per pick, sent once, about 30 minutes before kickoff. */
+export async function kickoffAlerts(at = Date.now()): Promise<number> {
+  const now = new Date(at).toISOString(), soon = new Date(at + 30 * 60_000).toISOString();
+  const due = await picks.find({ status: "open", kind: "daily", kickoff: { $gt: now, $lte: soon }, kick_alert: { $exists: false } }).sort({ kickoff: 1 }).toArray();
+  const mine = [];
+  for (const p of due) if ((await picks.updateOne({ id: p["id"], kick_alert: { $exists: false } }, { $set: { kick_alert: now } })).modifiedCount) mine.push(p);
+  if (!mine.length) return 0;
+  const first = mine[0]!, mins = Math.max(1, Math.round((Date.parse(first["kickoff"]) - at) / 60_000));
+  await push("picks", mine.length === 1
+    ? { title: `Starting in ${mins} min: ${first["home"]} v ${first["away"]}`, body: `Our pick: ${first["label"]}. Take it only at ${first["min_odds"]} or better.`, url: "/app" }
+    : { title: `${mine.length} picks start within 30 minutes`, body: mine.slice(0, 3).map((p) => `${p["home"]} v ${p["away"]}`).join(", ") + (mine.length > 3 ? " and more" : ""), url: "/app" });
+  return mine.length;
 }
