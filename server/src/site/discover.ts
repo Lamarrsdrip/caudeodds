@@ -7,6 +7,7 @@ import { backtest, record } from "../record.js";
 import { getSettings } from "../settings.js";
 import { makeMails, sendWaiting } from "../mail.js";
 import { makePosts, sendPosts } from "../social.js";
+import { kickoffAlerts } from "../notify.js";
 import { GUIDES } from "./guides.js";
 import { leagues, matchUrl, NAME, nice, pct, SITE } from "./kit.js";
 import { MARKET_SLUGS } from "./pages.js";
@@ -114,4 +115,4 @@ export async function sendIndexNow(all = false): Promise<{ sent: number; status:
 }
 const quiet = (e: unknown) => console.warn("job:", (e as Error).message);
 let timers: NodeJS.Timeout[] = [];
-export function startJobs(): void { timers = [setInterval(() => void finishPaid().catch(quiet), 300_000), setInterval(() => void makeMails().catch(quiet), 600_000), setInterval(() => void sendWaiting().catch(quiet), 60_000), setInterval(() => void makePosts().catch(quiet), 300_000), setInterval(() => void sendPosts().catch(quiet), 60_000), setInterval(() => void flushVisits().catch(() => undefined), 30_000), setInterval(() => void sendIndexNow().catch(() => undefined), 3600_000)]; timers.forEach((t) => t.unref()); }
+export function startJobs(): void { timers = [setInterval(() => void finishPaid().catch(quiet), 300_000), setInterval(() => void makeMails().catch(quiet), 600_000), setInterval(() => void sendWaiting().catch(quiet), 60_000), setInterval(() => void makePosts().catch(quiet), 300_000), setInterval(() => void sendPosts().catch(quiet), 60_000), setInterval(() => void flushVisits().catch(() => undefined), 30_000), setInterval(() => void sendIndexNow().catch(() => undefined), 3600_000), setInterval(() => void kickoffAlerts().catch(quiet), 120_000)]; timers.forEach((t) => t.unref()); }

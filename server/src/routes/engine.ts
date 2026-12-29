@@ -67,9 +67,12 @@ export async function engineRoutes(app: FastifyInstance) {
     if (b.scores.length) await matches.bulkWrite(b.scores.map(({ id, ...s }) => ({ updateOne: { filter: { id }, update: { $set: s } } })), { ordered: false });
     await Promise.all([setKv("engine_status", b.status), setKv("engine_seen", now), matches.deleteMany({ kickoff: { $lt: new Date(Date.now() - 400 * 86_400_000).toISOString() } }), matches.deleteMany({ kickoff: { $lt: new Date(Date.now() - 3 * 86_400_000).toISOString() }, state: { $ne: "final" } })]);
     const today = dayOf();
-    if (fresh && new Date().getUTCHours() >= 6 && (await getKv("picks_push", "")) !== today) {
-      const n = await picks.countDocuments({ day: today, kind: "daily", kickoff: { $gt: now } });
-      if (n >= 3) { await setKv("picks_push", today); void push("picks", { title: "Today's picks are in", body: `${n} picks are ready, each with its real chance and the lowest odds to accept.`, url: "/app" }).catch(() => undefined); }
+    // One "picks are in" alert per day: today's once it is morning, tomorrow's as soon as the engine locks them.
+    const tomorrow = dayOf(Date.now() + 86_400_000);
+    for (const [day, key, when] of [[today, "picks_push", "Today's"], [tomorrow, "picks_push_next", "Tomorrow's"]] as const) {
+      if (!fresh || (day === today && new Date().getUTCHours() < 6) || (await getKv(key, "")) === day) continue;
+      const n = await picks.countDocuments({ day, kind: "daily", kickoff: { $gt: now } });
+      if (n >= 1) { await setKv(key, day); void push("picks", { title: `${when} picks are in`, body: `${n} pick${n === 1 ? " is" : "s are"} ready, each with its real chance and the lowest odds to accept.`, url: "/app" }).catch(() => undefined); }
     }
     if (wonSlip) void push("results", { title: `${wonSlip} slip landed`, body: "Every leg came in. See it on the record.", url: "/app/record" }).catch(() => undefined);
     return { new_picks: fresh, settled: settled.length };

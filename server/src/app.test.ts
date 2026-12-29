@@ -319,3 +319,15 @@ describe("the 10,475-pick test page", () => {
     expect((await page("/test.csv")).text.trim().split("\n")).toHaveLength(10476);
   });
 });
+
+describe("kickoff alerts", () => {
+  it("alerts once about 30 minutes before a pick starts, never twice", async () => {
+    const { kickoffAlerts } = await import("./notify.js");
+    await D.picks.insertOne(mk("KO-1", 0.4, { id: "KO-1:daily" }));
+    await D.picks.insertOne(mk("KO-2", 5, { id: "KO-2:daily" }));
+    expect(await kickoffAlerts()).toBe(1);
+    expect(await kickoffAlerts()).toBe(0);
+    expect((await D.picks.findOne({ id: "KO-1:daily" }))?.["kick_alert"]).toBeTruthy();
+    expect((await D.picks.findOne({ id: "KO-2:daily" }))?.["kick_alert"]).toBeUndefined();
+  });
+});
