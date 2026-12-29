@@ -2,12 +2,13 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { AI_MODELS, call } from "../ai.js";
 import { check, endSession, hash, HttpError, ip, limit, mustAdmin, sha, startSession, token } from "../auth.js";
-import { audit, bets, chats, getKv, lagosDay, log, mails, matches, nowIso, payments, picks, posts, pushSubs, setKv, slips, users } from "../db.js";
+import { audit, bets, chats, getKv, dayOf, log, mails, matches, nowIso, payments, picks, posts, pushSubs, setKv, slips, users } from "../db.js";
 import { sendIndexNow, urls, visitReport } from "../site/discover.js";
 import { queueQuietly } from "../mail.js";
 import { connected, disconnectX, startX, testPost, X_BACK } from "../social.js";
 import { push, sendEmail } from "../notify.js";
-import { bachsTest, fulfil } from "../payments.js";
+import { fulfil } from "../payments.js";
+import { payTest } from "../xcpay.js";
 import { record } from "../record.js";
 import { SITE } from "../site/kit.js";
 import { getSecret, getSettings, saveSettings, SECRETS, secretState, setSecret, settingsSchema } from "../settings.js";
@@ -31,7 +32,7 @@ export async function adminRoutes(app: FastifyInstance) {
     a.get("/api/admin/me", async (r) => ({ admin: { email: who(r) } }));
 
     a.get("/api/admin/overview", async () => {
-      const now = nowIso(), day = lagosDay(), month = new Date(Date.now() - 30 * 86_400_000).toISOString(), week = new Date(Date.now() - 7 * 86_400_000).toISOString();
+      const now = nowIso(), day = dayOf(), month = new Date(Date.now() - 30 * 86_400_000).toISOString(), week = new Date(Date.now() - 7 * 86_400_000).toISOString();
       const [total, newWeek, trial, paid, review, income, rec, today, seen, status, subs, asked] = await Promise.all([
         users.countDocuments({ role: "user" }), users.countDocuments({ role: "user", created_at: { $gte: week } }), users.countDocuments({ plan: "trial", access_until: { $gt: now } }), users.countDocuments({ plan: "paid", access_until: { $gt: now } }),
         payments.countDocuments({ status: "review" }), payments.aggregate([{ $match: { status: "paid", updated_at: { $gte: month } } }, { $group: { _id: "$currency", sum: { $sum: "$amount" }, n: { $sum: 1 } } }]).toArray(),
@@ -69,7 +70,7 @@ export async function adminRoutes(app: FastifyInstance) {
     a.get("/api/admin/payments/:id/proof", async (r) => ({ proof: (await payments.findOne({ id: id(r) }))?.proof ?? null }));
     a.post("/api/admin/payments/:id/approve", async (r) => {
       const p = await payments.findOne({ id: id(r) });
-      if (!p || p.method === "bachs") throw new HttpError(400, "Card payments confirm themselves");
+      if (!p || p.method === "xaucloud") throw new HttpError(400, "XauCloud Pay payments confirm themselves");
       return { credited: await fulfil(p.id, who(r)) };
     });
     a.post("/api/admin/payments/:id/reject", async (r) => {
@@ -83,7 +84,7 @@ export async function adminRoutes(app: FastifyInstance) {
     });
 
     a.get("/api/admin/picks", async (r) => {
-      const d = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).catch(lagosDay()).parse((r.query as { day?: string }).day);
+      const d = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).catch(dayOf()).parse((r.query as { day?: string }).day);
       return { day: d, picks: await picks.find({ day: d }, { projection: { _id: 0 } }).sort({ kind: 1, p: -1 }).toArray(), slips: await slips.find({ day: d }, { projection: { _id: 0 } }).toArray(), matches: await matches.countDocuments({ day: d }) };
     });
     a.post("/api/admin/slips/:id/code", async (r) => {
@@ -127,7 +128,7 @@ export async function adminRoutes(app: FastifyInstance) {
     });
     a.post("/api/admin/test/:id", async (r) => {
       limit("test", 20, 600);
-      const what = z.enum(["ai", "email", "bachs"]).parse(id(r)), s = await getSettings();
+      const what = z.enum(["ai", "email", "pay"]).parse(id(r)), s = await getSettings();
       if (what === "ai") {
         const m = AI_MODELS.find((x) => x.id === s.ai_model) ?? AI_MODELS[1], key = await getSecret(m.provider);
         if (!key) throw new HttpError(400, `Add the ${m.provider === "openai" ? "OpenAI" : "Anthropic"} key first`);
@@ -138,8 +139,8 @@ export async function adminRoutes(app: FastifyInstance) {
         catch (e) { if (e instanceof HttpError) throw e; throw new HttpError(400, "Email failed: " + (e as Error).message.slice(0, 160)); }
         return { message: "Test email sent to " + who(r) };
       }
-      await bachsTest();
-      return { message: "Bachs accepted the key" };
+      await payTest();
+      return { message: "Connected. XauCloud is ready to take payments" };
     });
     a.get("/api/admin/social", async () => ({ connected: await connected(), callback: X_BACK, posts: await posts.find({}, { projection: { _id: 0 } }).sort({ at: -1 }).limit(20).toArray(),
       mail: { waiting: await mails.countDocuments({ status: "waiting" }), failed: await mails.countDocuments({ status: "failed", at: { $gte: new Date(Date.now() - 7 * 86_400_000).toISOString() } }), today: await getKv("mail_used", null) } }));

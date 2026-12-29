@@ -12,6 +12,7 @@ const box = {
   get: (k: string) => (Platform.OS === "web" ? Promise.resolve(globalThis.localStorage?.getItem(k) ?? null) : SecureStore.getItemAsync(k)),
   set: (k: string, v: string | null) => (Platform.OS === "web" ? Promise.resolve(v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v)) : v == null ? SecureStore.deleteItemAsync(k) : SecureStore.setItemAsync(k, v)),
 };
+const zone = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"; } catch { return "UTC"; } })();
 let token: string | null = null;
 export const loadToken = async () => { token = await box.get("co_token").catch(() => null); return token; };
 export const saveToken = async (t: string | null) => { token = t; await box.set("co_token", t); };
@@ -28,7 +29,7 @@ export async function api<T>(path: string, body?: object, method = body ? "POST"
   const stop = new AbortController(), t = setTimeout(() => stop.abort(), path === "/chat" && body ? 90_000 : 20_000);
   let r: Response;
   try {
-    r = await fetch(SITE + "/api" + path, { method, credentials: "omit", signal: stop.signal, headers: { "x-client": "app", ...(token ? { Authorization: "Bearer " + token } : {}), ...(body ? { "Content-Type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined });
+    r = await fetch(SITE + "/api" + path, { method, credentials: "omit", signal: stop.signal, headers: { "x-client": "app", "x-tz": zone, ...(token ? { Authorization: "Bearer " + token } : {}), ...(body ? { "Content-Type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined });
   } catch { throw new ApiError("No connection. Check your internet and try again.", 0); } finally { clearTimeout(t); }
   const j = (await r.json().catch(() => ({}))) as { error?: string };
   if (r.status === 401 && token) signedOut();
@@ -62,6 +63,6 @@ export const pct = (p: number | null | undefined) => (p == null ? "–" : Math.r
 export const clock = (iso: string) => { const d = new Date(iso); return `${two(d.getHours())}:${two(d.getMinutes())}`; };
 export const date = (iso: string) => { const d = new Date(iso); return `${DAY[d.getDay()]} ${d.getDate()} ${MON[d.getMonth()]}`; };
 export const weekday = (plus: number) => DAY[new Date(Date.now() + plus * 864e5).getDay()]!;
-/** The server counts days in Lagos time. */
-export const lagosDay = (plus = 0) => new Date(Date.now() + 3600_000 + plus * 864e5).toISOString().slice(0, 10);
-export const money = (n: number) => "₦" + Math.round(n).toString().replace(/\B(?=(\d{3})+$)/g, ",");
+/** The server counts days in UTC. */
+export const dayOf = (plus = 0) => new Date(Date.now() + plus * 864e5).toISOString().slice(0, 10);
+export const money = (n: number, sign = "$") => sign + (n % 1 && sign === "$" ? n.toFixed(2) : Math.round(n).toString()).replace(/\B(?=(\d{3})+$)/g, ",");

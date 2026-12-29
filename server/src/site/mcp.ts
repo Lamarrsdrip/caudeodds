@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { lagosDay, matches } from "../db.js";
+import { dayOf, matches } from "../db.js";
 import { findMatches, freePick, record } from "../record.js";
 import { getSettings } from "../settings.js";
 import { leagues, matchUrl, NAME, pct, SITE } from "./kit.js";
@@ -11,7 +11,7 @@ export async function publicMatch(m: M, chances: boolean) {
   return { home: m["home"], away: m["away"], league: m["league_name"], country: m["country"], sport: m["sport"], kickoff: m["kickoff"], state: m["state"] ?? "scheduled", score: m["hs"] != null ? [m["hs"], m["as"]] : null,
     chances: p && (chances || m["state"] === "final") ? (m["sport"] === "football" ? { home: p["1"], draw: p["X"], away: p["2"] } : { home: p["H"], away: p["A"] }) : null, url: SITE + matchUrl(m) };
 }
-export async function today(day = lagosDay(), league?: string) {
+export async function today(day = dayOf(), league?: string) {
   const s = await getSettings(), l = league ? (await leagues()).find((x) => [x.slug, x.title.toLowerCase(), x.name.toLowerCase(), x.code.toLowerCase()].includes(league.toLowerCase())) : null;
   if (league && !l) return { day, free_pick: null, matches: [], note: "Unknown league. Use a name such as Premier League or NBA." };
   const [rows, fp] = await Promise.all([matches.find({ day, ...(l ? { league: l.code } : {}) }, { projection: { _id: 0, options: 0 } }).sort({ rank: 1, kickoff: 1 }).limit(120).toArray(), freePick(day)]);
@@ -22,7 +22,7 @@ export function checkOdds(odds: number[]) { const inv = odds.map((o) => 1 / o), 
 
 const obj = (properties: object, required: string[] = []) => ({ type: "object", properties, required, additionalProperties: false });
 const TOOLS = [
-  { name: "games_today", description: "Football and NBA games for a day with the chance of each result, plus the free pick of the day. Day is YYYY-MM-DD in Lagos time and defaults to today.", inputSchema: obj({ day: { type: "string" }, league: { type: "string", description: "Optional, for example Premier League, La Liga or NBA" } }), run: async (a: unknown) => { const b = z.object({ day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), league: z.string().max(60).optional() }).parse(a); return today(b.day, b.league); } },
+  { name: "games_today", description: "Football and NBA games for a day with the chance of each result, plus the free pick of the day. Day is YYYY-MM-DD in UTC and defaults to today.", inputSchema: obj({ day: { type: "string" }, league: { type: "string", description: "Optional, for example Premier League, La Liga or NBA" } }), run: async (a: unknown) => { const b = z.object({ day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), league: z.string().max(60).optional() }).parse(a); return today(b.day, b.league); } },
   { name: "find_match", description: "Find an upcoming game by team name and get the chance of each result.", inputSchema: obj({ team: { type: "string" } }, ["team"]), run: async (a: unknown) => { const s = await getSettings(), f = await findMatches(z.object({ team: z.string().min(2).max(100) }).parse(a).team); return { matches: await Promise.all(f.map((m) => publicMatch(m, s.public_chances))) }; } },
   { name: "league_goal_stats", description: "How often over 1.5, 2.5 and 3.5 goals, both teams to score, home, draw and away land in each league, counted from real games.", inputSchema: obj({}), run: leagueStats },
   { name: "track_record", description: "Results of every settled pick: how many landed and what chance was given.", inputSchema: obj({}), run: async () => { const r = await record(); return { daily_picks: r.daily, value_picks: r.value, slips: r.slips, url: SITE + "/record" }; } },

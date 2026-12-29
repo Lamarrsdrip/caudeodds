@@ -5,6 +5,7 @@ import { env } from "../env.js";
 import { backtest, record } from "../record.js";
 import { getSettings } from "../settings.js";
 import { makeMails, sendWaiting } from "../mail.js";
+import { checkOpenPayments } from "../payments.js";
 import { makePosts, sendPosts } from "../social.js";
 import { GUIDES } from "./guides.js";
 import { leagues, matchUrl, NAME, nice, pct, SITE } from "./kit.js";
@@ -67,7 +68,7 @@ ${NAME} is an information service for adults (18+). It does not take bets and do
 ## Key facts
 - Coverage: ${ls.filter((l) => l.sport === "football").length} football leagues and the NBA
 - Live record: ${r.daily.n ? `${r.daily.won} of ${r.daily.n} daily picks landed (${pct(r.daily.hit!)}); the engine expected ${pct(r.daily.claimed!)}` : "no settled live picks yet"}
-${b ? `- Past-season test (${b["from"]} to ${b["to"]}): ${pct(b["daily_hit"])} of ${nice(b["daily_picks"])} daily picks landed. The same stake on every pick still returned ${(b["daily_roi"] * 100).toFixed(1)}%, because the odds are short\n` : ""}- Price: ${s.trial_days} days free, then ${s.plans.map((p) => `${p.name} ₦${nice(p.ngn)} or $${p.usd} for ${p.days} days`).join("; ")}
+${b ? `- Past-season test (${b["from"]} to ${b["to"]}): ${pct(b["daily_hit"])} of ${nice(b["daily_picks"])} daily picks landed. The same stake on every pick still returned ${(b["daily_roi"] * 100).toFixed(1)}%, because the odds are short\n` : ""}- Price: ${s.trial_days} days free, then ${s.plans.map((p) => `${p.name} $${p.usd} for ${p.days} days`).join("; ")}
 - One full pick is free every day
 
 ## Pages
@@ -113,4 +114,4 @@ export async function sendIndexNow(all = false): Promise<{ sent: number; status:
 }
 const quiet = (e: unknown) => console.warn("job:", (e as Error).message);
 let timers: NodeJS.Timeout[] = [];
-export function startJobs(): void { timers = [setInterval(() => void makeMails().catch(quiet), 600_000), setInterval(() => void sendWaiting().catch(quiet), 60_000), setInterval(() => void makePosts().catch(quiet), 300_000), setInterval(() => void sendPosts().catch(quiet), 60_000), setInterval(() => void flushVisits().catch(() => undefined), 30_000), setInterval(() => void sendIndexNow().catch(() => undefined), 3600_000)]; timers.forEach((t) => t.unref()); }
+export function startJobs(): void { timers = [setInterval(() => void checkOpenPayments().catch(quiet), 300_000), setInterval(() => void makeMails().catch(quiet), 600_000), setInterval(() => void sendWaiting().catch(quiet), 60_000), setInterval(() => void makePosts().catch(quiet), 300_000), setInterval(() => void sendPosts().catch(quiet), 60_000), setInterval(() => void flushVisits().catch(() => undefined), 30_000), setInterval(() => void sendIndexNow().catch(() => undefined), 3600_000)]; timers.forEach((t) => t.unref()); }

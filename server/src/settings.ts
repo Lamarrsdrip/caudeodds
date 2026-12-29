@@ -11,14 +11,14 @@ export const settingsSchema = z.object({
   bank: z.object({ enabled: z.boolean(), bank_name: z.string().max(80), account_number: z.string().max(40), account_name: z.string().max(120) }).default({ enabled: false, bank_name: "", account_number: "", account_name: "" }),
   wallets: z.array(z.object({ asset: z.enum(["USDT", "USDC"]), network: z.enum(["ERC20", "TRC20"]), address: z.string().max(80) }).refine(
     (w) => (w.network === "ERC20" ? /^0x[0-9a-fA-F]{40}$/ : /^T[1-9A-HJ-NP-Za-km-z]{33}$/).test(w.address), "That wallet address does not match its network")).max(4).default([]),
-  bachs_enabled: z.boolean().default(false),
+  pay_enabled: z.boolean().default(false),
   ai_model: z.string().max(60).default("claude-sonnet-5-6"),
   chat_limit_trial: z.number().int().min(0).max(1000).default(15),
   chat_limit_paid: z.number().int().min(0).max(1000).default(60),
   smtp_email: z.string().max(200).default(""),
   smtp_host: z.string().max(200).default("smtp.gmail.com"),
   public_chances: z.boolean().default(true),
-  links: z.object({ sportybet: z.string().regex(/^https:\/\/[\w.-]*sportybet\.com(\/|$)/, "Use a sportybet.com link"), stake: z.string().regex(/^https:\/\/([\w-]+\.)*stake\.[a-z.]{2,8}(\/|$)/, "Use a Stake link") }).default({ sportybet: "https://www.sportybet.com/ng/", stake: "https://stake.com/sports/home" }),
+  links: z.object({ sportybet: z.string().regex(/^https:\/\/[\w.-]*sportybet\.com(\/|$)/, "Use a sportybet.com link"), stake: z.string().regex(/^https:\/\/([\w-]+\.)*stake\.[a-z.]{2,8}(\/|$)/, "Use a Stake link") }).default({ sportybet: "https://www.sportybet.com/", stake: "https://stake.com/sports/home" }),
   social: z.object({ x_free: z.boolean(), x_results: z.boolean(), telegram_free: z.boolean(), telegram_results: z.boolean() }).default({ x_free: true, x_results: true, telegram_free: true, telegram_results: true }),
   telegram_chat: z.string().trim().regex(/^(@\w{4,64}|-?\d{5,20})?$/, "Use the channel name, like @mychannel").default(""),
   mail: z.object({ picks: z.boolean(), week: z.boolean(), ending: z.boolean() }).default({ picks: true, week: true, ending: true }),
@@ -33,7 +33,7 @@ export async function saveSettings(patch: unknown): Promise<Settings> {
   return next;
 }
 
-export const SECRETS = ["openai", "anthropic", "bachs_api", "bachs_webhook", "smtp_password", "telegram_token", "x_client_id", "x_client_secret"] as const;
+export const SECRETS = ["openai", "anthropic", "xaucloud_pay", "smtp_password", "telegram_token", "x_client_id", "x_client_secret"] as const;
 export type SecretName = (typeof SECRETS)[number];
 const vaultKey = createHash("sha256").update("claudeodds-vault:" + env.VAULT_KEY).digest();
 /** x_tokens is written by the X sign-in only, never typed by a person. */

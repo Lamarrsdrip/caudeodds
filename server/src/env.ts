@@ -16,6 +16,9 @@ export const env = {
   ADMIN_EMAIL: (process.env["ADMIN_EMAIL"] ?? "").trim().toLowerCase(),
   ADMIN_PASSWORD: process.env["ADMIN_PASSWORD"] ?? "",
   SITE_URL: (process.env["PUBLIC_SITE_URL"] ?? "http://localhost:8000").replace(/\/$/, ""),
+  /** The payment service on XauCloud. The key can be set here or pasted in the admin. */
+  XAUCLOUD_PAY_URL: (process.env["XAUCLOUD_PAY_URL"] ?? "https://xaucloud.io").replace(/\/$/, ""),
+  XAUCLOUD_PAY_SECRET: (process.env["XAUCLOUD_PAY_SECRET"] ?? "").trim(),
   COOKIE_SECURE: (process.env["COOKIE_SECURE"] ?? (dev ? "false" : "true")) !== "false",
   PORT: Number(process.env["PORT"] ?? "8000"),
 };

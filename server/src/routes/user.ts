@@ -4,30 +4,33 @@ import type { Document } from "mongodb";
 import { z } from "zod";
 import { answer, type Turn } from "../ai.js";
 import { check, emailKey, endSession, hasAccess, hash, HttpError, ip, limit, mustUser, optionalUser, sha, startSession } from "../auth.js";
-import { bets, chats, devices, lagosDay, matches, nowIso, payments, picks, pushSubs, slips, users, type User } from "../db.js";
+import { bets, chats, devices, dayOf, matches, nowIso, payments, picks, pushSubs, slips, users, type User } from "../db.js";
 import { env } from "../env.js";
 import { queueQuietly, stopMail } from "../mail.js";
 import { emailReady, sendEmail, vapid } from "../notify.js";
-import { bachsReady, confirmBachs, manualPayment, startBachs, webhookOk } from "../payments.js";
+import { confirmPayment, manualPayment, startPayment } from "../payments.js";
+import { hookOk, hookSecret, payReady } from "../xcpay.js";
 import { backtest, freePick, publicPick, record } from "../record.js";
+import { bookmakers, countryOf, payCurrency, type PayCurrency, price, sign, zoneOf } from "../region.js";
 import { getSecret, getSettings } from "../settings.js";
 
 const email = z.string().trim().toLowerCase().email("Enter a valid email").max(200);
 const password = z.string().min(8, "Use at least 8 characters for the password").max(128);
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
-const me = (u: User) => ({ id: u.id, email: u.email, name: u.name, plan: u.plan, access_until: u.access_until, active: hasAccess(u), ref_code: u.ref_code, notify: { mail_picks: true, mail_week: true, ...u.notify }, bookmaker: u.bookmaker ?? null, stake_limit: u.stake_limit ?? null });
+const me = (u: User) => ({ id: u.id, email: u.email, name: u.name, plan: u.plan, access_until: u.access_until, active: hasAccess(u), ref_code: u.ref_code, notify: { mail_picks: true, mail_week: true, ...u.notify }, bookmaker: u.bookmaker ?? null, sign: sign(u.country ?? ""), stake_limit: u.stake_limit ?? null });
 /** What people without access see: that a pick exists, never what it is. */
 const locked = (p: Document) => ({ id: p["id"], locked: true, sport: p["sport"], league_name: p["league_name"], country: p["country"], kickoff: p["kickoff"], day: p["day"], kind: p["kind"], tier: p["tier"], status: "open" });
 /** Only the phone app is handed its session as text. A web page never sees it. */
 const forApp = (req: FastifyRequest, token: string) => (req.headers["x-client"] === "app" && !req.headers.origin ? { token } : {});
+const shown = (p: { id: string; name: string; days: number; ngn: number; usd: number }, c: PayCurrency) => ({ id: p.id, name: p.name, days: p.days, price: price(c === "NGN" ? p.ngn : p.usd, c) });
 const isOpen = (p: Document) => p["status"] === "open";
 /** Compared against when the email is unknown, so both cases take the same time. */
 const DUMMY = hash("no such account");
 
 export async function userRoutes(app: FastifyInstance) {
-  app.get("/api/config", async () => {
-    const s = await getSettings();
-    return { trial_days: s.trial_days, referral_days: s.referral_days, plans: s.plans, support: s.support, links: s.links, push_key: (await vapid()).publicKey };
+  app.get("/api/config", async (req) => {
+    const s = await getSettings(), at = countryOf(req), currency = payCurrency(at);
+    return { trial_days: s.trial_days, referral_days: s.referral_days, currency, plans: s.plans.map((p) => shown(p, currency)), support: s.support, links: bookmakers(at, s.links), push_key: (await vapid()).publicKey };
   });
   app.get("/api/record", async () => {
     const [all, month, recent, recentSlips, bt] = await Promise.all([record(), record(30),
@@ -47,7 +50,7 @@ export async function userRoutes(app: FastifyInstance) {
     const friend = b.ref ? await users.findOne({ ref_code: b.ref }) : null;
     const days = used ? 0 : s.trial_days + (friend ? s.referral_days : 0);
     const u: User = { id: randomUUID(), email: b.email, email_key: key, name: b.name, password_hash: await hash(b.password), role: "user", created_at: nowIso(), plan: days ? "trial" : "none",
-      access_until: days ? new Date(Date.now() + days * 86_400_000).toISOString() : null, session: 0, device: b.device || undefined, ref_code: randomBytes(4).toString("hex").toUpperCase(),
+      access_until: days ? new Date(Date.now() + days * 86_400_000).toISOString() : null, session: 0, device: b.device || undefined, country: countryOf(req), ref_code: randomBytes(4).toString("hex").toUpperCase(),
       referred_by: friend && !used ? friend.id : null, credited: [], notify: { picks: true, results: true } };
     try { await users.insertOne({ ...u }); } catch (e) { if ((e as { code?: number }).code === 11000) throw new HttpError(409, "That email already has an account. Sign in instead."); throw e; }
     const session = startSession(reply, u, "user");
@@ -120,7 +123,7 @@ export async function userRoutes(app: FastifyInstance) {
   // -------------------------------------------------------------------- picks
   app.get("/api/today", async (req) => {
     const u = await optionalUser(req), open = hasAccess(u);
-    const d = day.catch(lagosDay()).parse((req.query as { day?: string }).day);
+    const d = day.catch(dayOf()).parse((req.query as { day?: string }).day);
     const [p, s] = await Promise.all([picks.find({ day: d }, { projection: publicPick }).sort({ p: -1 }).toArray(), slips.find({ day: d }, { projection: { _id: 0 } }).sort({ price: 1 }).toArray()]);
     const daily = p.filter((x) => x["kind"] === "daily");
     const free = (await freePick(d))?.["id"];
@@ -132,7 +135,7 @@ export async function userRoutes(app: FastifyInstance) {
   });
   app.get("/api/matches", async (req) => {
     const u = await optionalUser(req), open = hasAccess(u);
-    const q = z.object({ day: day.catch(lagosDay()), sport: z.enum(["football", "basketball"]).optional().catch(undefined) }).parse(req.query);
+    const q = z.object({ day: day.catch(dayOf()), sport: z.enum(["football", "basketball"]).optional().catch(undefined) }).parse(req.query);
     const rows = await matches.find({ day: q.day, ...(q.sport ? { sport: q.sport } : {}) }, { projection: { _id: 0, options: 0, form: 0, reasons: 0, scores: 0, grid: 0 } }).sort({ rank: 1, kickoff: 1 }).limit(700).toArray();
     return { day: q.day, open, matches: rows.map((m) => (open ? m : { ...m, probs: null, pick: null, value: null, exp: null, corners: null, locked: true })) };
   });
@@ -162,7 +165,7 @@ export async function userRoutes(app: FastifyInstance) {
     try {
       const old = (await chats.find({ user_id: u.id, cleared: { $ne: true } }).sort({ at: -1 }).limit(10).toArray()).reverse().map((m) => ({ role: m["role"], content: m["content"] }) as Turn);
       while (old[0]?.role === "assistant") old.shift();
-      const asked = nowIso(), r = await answer([...old, { role: "user", content: b.text }]);
+      const asked = nowIso(), r = await answer([...old, { role: "user", content: b.text }], zoneOf(req));
       await chats.insertMany([{ user_id: u.id, role: "user", content: b.text, at: asked }, { user_id: u.id, role: "assistant", content: r.text, at: nowIso(), source: r.source }]);
       return { reply: r.text, left: Math.max(0, max - (await chats.countDocuments(chatDay(u)))) };
     } finally { busy.delete(u.id); }
@@ -172,9 +175,9 @@ export async function userRoutes(app: FastifyInstance) {
   // ------------------------------------------------------------------ my bets
   app.get("/api/bets", async (req) => {
     const u = await mustUser(req), rows = await bets.find({ user_id: u.id }, { projection: { _id: 0, user_id: 0 } }).sort({ created_at: -1 }).limit(300).toArray();
-    const done = rows.filter((b) => b["status"] === "won" || b["status"] === "lost"), month = lagosDay().slice(0, 7);
+    const done = rows.filter((b) => b["status"] === "won" || b["status"] === "lost"), month = dayOf().slice(0, 7);
     return { bets: rows, stats: { staked: done.reduce((a, b) => a + b["stake"], 0), profit: done.reduce((a, b) => a + (b["status"] === "won" ? b["stake"] * (b["odds"] - 1) : -b["stake"]), 0), won: done.filter((b) => b["status"] === "won").length, settled: done.length,
-      month: rows.filter((b) => lagosDay(Date.parse(b["created_at"])).startsWith(month)).reduce((a, b) => a + b["stake"], 0), limit: u.stake_limit ?? null } };
+      month: rows.filter((b) => dayOf(Date.parse(b["created_at"])).startsWith(month)).reduce((a, b) => a + b["stake"], 0), limit: u.stake_limit ?? null } };
   });
   app.post("/api/bets", async (req) => {
     const u = await mustUser(req), b = z.object({ ref: z.string().max(200), odds: z.number().min(1.01).max(1000), stake: z.number().positive().max(1e8) }).parse(req.body);
@@ -190,30 +193,30 @@ export async function userRoutes(app: FastifyInstance) {
 
   // ----------------------------------------------------------------- payments
   app.get("/api/pay", async (req) => {
-    const u = await mustUser(req), s = await getSettings();
-    return { plans: s.plans, bachs: await bachsReady(), bank: s.bank.enabled ? s.bank : null, wallets: s.wallets, history: await payments.find({ user_id: u.id }, { projection: { _id: 0, proof: 0, user_id: 0, checkout_url: 0 } }).sort({ created_at: -1 }).limit(20).toArray() };
+    const u = await mustUser(req), s = await getSettings(), pay = await payReady(), currency = payCurrency(countryOf(req) || u.country || "");
+    return { currency, plans: s.plans.map((p) => ({ ...shown(p, currency), coin: p.usd })), pay, ways: currency === "NGN" ? "Bank transfer or crypto" : "Card or crypto", bank: !pay && currency === "NGN" && s.bank.enabled ? s.bank : null, wallets: pay ? [] : s.wallets, history: await payments.find({ user_id: u.id }, { projection: { _id: 0, proof: 0, user_id: 0, checkout_url: 0 } }).sort({ created_at: -1 }).limit(20).toArray() };
   });
   app.post("/api/pay/manual", async (req) => {
     const u = await mustUser(req);
     limit("pay:" + u.id, 8, 3600);
     const b = z.object({ plan_id: z.string().max(30), method: z.enum(["bank", "crypto"]), sender: z.string().trim().max(120).default(""), reference: z.string().trim().min(3, "Add the payment reference").max(160), network: z.string().max(20).optional(),
       proof: z.string().max(4_000_000, "That picture is too large").regex(/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/, "Upload a PNG, JPG or WEBP picture").optional() }).parse(req.body);
-    const p = await manualPayment(u, b);
+    const p = await manualPayment(u, b, countryOf(req) || u.country);
     return { id: p.id, status: p.status };
   });
-  app.post("/api/pay/card", async (req) => { const u = await mustUser(req); limit("pay:" + u.id, 8, 3600); return startBachs(u, z.object({ plan_id: z.string().max(30) }).parse(req.body).plan_id); });
+  app.post("/api/pay/start", async (req) => { const u = await mustUser(req); limit("pay:" + u.id, 8, 3600); return startPayment(u, z.object({ plan_id: z.string().max(30) }).parse(req.body).plan_id, countryOf(req) || u.country); });
   app.get("/api/pay/:id", async (req) => {
     const u = await mustUser(req), p = await payments.findOne({ id: String((req.params as { id: string }).id), user_id: u.id });
     if (!p) throw new HttpError(404, "Payment not found");
     limit("paycheck:" + u.id, 60, 600);
-    const paid = p.method === "bachs" ? await confirmBachs(p) : p.status === "paid";
+    const paid = await confirmPayment(p);
     return { status: paid ? "paid" : p.status };
   });
-  app.post("/api/payments/bachs/webhook", async (req, reply) => {
-    if (!webhookOk((req as FastifyRequest & { rawBody?: Buffer }).rawBody, req.headers, await getSecret("bachs_webhook"))) return reply.code(401).send({ error: "Bad signature" });
-    const text = JSON.stringify(req.body), ref = /CO-[A-F0-9]{20}/.exec(text)?.[0], cid = /chk_[\w-]{1,128}/.exec(text)?.[0];
-    const p = ref ? await payments.findOne({ id: ref, method: "bachs" }) : cid ? await payments.findOne({ checkout_id: cid }) : null;
-    if (p) await confirmBachs(p);
+  // XauCloud tells us about a payment here. The message only says which one to look at: XauCloud is asked again before any days are given.
+  app.post("/api/payments/xaucloud/webhook", async (req, reply) => {
+    if (!hookOk((req as FastifyRequest & { rawBody?: Buffer }).rawBody, req.headers["x-xaucloud-pay-signature"], await hookSecret())) return reply.code(401).send({ error: "Bad signature" });
+    const p = await payments.findOne({ id: z.object({ reference: z.string().max(64) }).parse(req.body).reference, method: "xaucloud" });
+    if (p && !(await confirmPayment(p))) return reply.code(503).send({ error: "Not confirmed yet" });
     return { received: true };
   });
 

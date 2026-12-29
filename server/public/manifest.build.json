@@ -1,29 +1,31 @@
 {
-  "_style-CwRkOv3N.js": {
-    "file": "assets/style-CwRkOv3N.js",
+  "_style-5-K0WVOA.js": {
+    "file": "assets/style-5-K0WVOA.js",
     "name": "style",
     "css": [
-      "assets/style-DhYY8717.css"
+      "assets/style-DyW4_3MW.css"
     ],
     "assets": [
       "assets/archivo-latin-ext-wdth-normal-DoIm6L5f.woff2",
       "assets/archivo-vietnamese-wdth-normal-C1wPPP73.woff2",
       "assets/archivo-latin-wdth-normal-BiZWqQLQ.woff2",
       "assets/archivo-extra-wdth-normal-BQFh15pT.woff2",
-      "assets/libre-caslon-display-latin-400-normal-C-4z4TZa.woff2"
+      "assets/gabarito-latin-ext-wght-normal-M0s4hi9V.woff2",
+      "assets/gabarito-latin-wght-normal-CvFBG7FT.woff2",
+      "assets/gabarito-extra-wght-normal-CnmPR7Oh.woff2"
     ]
   },
-  "_style-DhYY8717.css": {
-    "file": "assets/style-DhYY8717.css",
-    "src": "_style-DhYY8717.css"
+  "_style-DyW4_3MW.css": {
+    "file": "assets/style-DyW4_3MW.css",
+    "src": "_style-DyW4_3MW.css"
   },
   "index.html": {
-    "file": "assets/main-DscufQ1o.js",
+    "file": "assets/main-D2K_OXmR.js",
     "name": "main",
     "src": "index.html",
     "isEntry": true,
     "imports": [
-      "_style-CwRkOv3N.js"
+      "_style-5-K0WVOA.js"
     ],
     "dynamicImports": [
       "src/admin.jsx"
@@ -45,12 +47,20 @@
     "file": "assets/archivo-vietnamese-wdth-normal-C1wPPP73.woff2",
     "src": "node_modules/@fontsource-variable/archivo/files/archivo-vietnamese-wdth-normal.woff2"
   },
-  "node_modules/@fontsource/libre-caslon-display/files/libre-caslon-display-latin-400-normal.woff2": {
-    "file": "assets/libre-caslon-display-latin-400-normal-C-4z4TZa.woff2",
-    "src": "node_modules/@fontsource/libre-caslon-display/files/libre-caslon-display-latin-400-normal.woff2"
+  "node_modules/@fontsource-variable/gabarito/files/gabarito-extra-wght-normal.woff2": {
+    "file": "assets/gabarito-extra-wght-normal-CnmPR7Oh.woff2",
+    "src": "node_modules/@fontsource-variable/gabarito/files/gabarito-extra-wght-normal.woff2"
+  },
+  "node_modules/@fontsource-variable/gabarito/files/gabarito-latin-ext-wght-normal.woff2": {
+    "file": "assets/gabarito-latin-ext-wght-normal-M0s4hi9V.woff2",
+    "src": "node_modules/@fontsource-variable/gabarito/files/gabarito-latin-ext-wght-normal.woff2"
+  },
+  "node_modules/@fontsource-variable/gabarito/files/gabarito-latin-wght-normal.woff2": {
+    "file": "assets/gabarito-latin-wght-normal-CvFBG7FT.woff2",
+    "src": "node_modules/@fontsource-variable/gabarito/files/gabarito-latin-wght-normal.woff2"
   },
   "src/admin.jsx": {
-    "file": "assets/admin-rGHtMAYa.js",
+    "file": "assets/admin-ENTzSdsr.js",
     "name": "admin",
     "src": "src/admin.jsx",
     "isDynamicEntry": true,
@@ -59,12 +69,12 @@
     ]
   },
   "src/site.js": {
-    "file": "assets/site-DAcdL4lY.js",
+    "file": "assets/site-DCutIU03.js",
     "name": "site",
     "src": "src/site.js",
     "isEntry": true,
     "imports": [
-      "_style-CwRkOv3N.js"
+      "_style-5-K0WVOA.js"
     ]
   }
 }

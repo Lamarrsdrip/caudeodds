@@ -1,17 +1,17 @@
 import { ArrowUp, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { Crest, ScoreMap, Stage } from "./art.jsx";
+import { Chance, Crest, ScoreMap, Stage } from "./art.jsx";
 import { BetButton } from "./bet.jsx";
 import { PickCard, Price, Slip, Status } from "./cards.jsx";
-import { api, Bar, clock, date, Empty, Fail, lagosDay, money, pct, Seg, Spin, useApp, useJob, useLoad } from "./lib.jsx";
+import { api, Bar, clock, date, Empty, Fail, dayOf, pct, Seg, Spin, stakes, useApp, useJob, useLoad } from "./lib.jsx";
 
 const DAYS = [[-1, "Yesterday"], [0, "Today"], [1, "Tomorrow"]];
 const SPORTS = [["all", "All"], ["football", "Football"], ["basketball", "Basketball"]];
 
 export function Picks() {
   const [d, setD] = useState(0), [sport, setSport] = useState("all"), { user } = useApp();
-  const { data, error, reload } = useLoad("/today?day=" + lagosDay(d), 60);
+  const { data, error, reload } = useLoad("/today?day=" + dayOf(d), 60);
   const show = (l) => l.filter((p) => sport === "all" || p.sport === sport);
   const daily = data ? show(data.daily) : [], value = data ? show(data.value) : [], done = daily.filter((p) => p.status === "won" || p.status === "lost"), hidden = [...daily, ...value].some((p) => p.locked);
   const total = data ? data.daily.length : 0;
@@ -21,7 +21,7 @@ export function Picks() {
       <section className="stack">
         <div className="row between"><h2>Daily picks</h2><Seg label="Sport" value={sport} onChange={setSport} options={SPORTS} /></div>
         {daily.length ? <div className="card list">{daily.map((p) => <PickCard key={p.id} p={p} />)}</div> : <Empty title="No picks here yet">Picks go live up to 30 hours before kick-off, once the engine is sure enough.</Empty>}
-        <p className="small soft">Bar past the gold cut means a good price.</p>
+        <p className="small soft">Liquid over the orange line means a good price.</p>
       </section>
       <aside className="stack loose">
         <section className="stack"><div><h2>Value</h2><p className="small soft">These pay more than they should, but land less often.</p></div>
@@ -32,10 +32,10 @@ export function Picks() {
 
 export function Matches() {
   const [d, setD] = useState(0), [sport, setSport] = useState("football"), [q, setQ] = useState("");
-  const { data, error, reload } = useLoad(`/matches?day=${lagosDay(d)}&sport=${sport}`, 60);
+  const { data, error, reload } = useLoad(`/matches?day=${dayOf(d)}&sport=${sport}`, 60);
   const groups = useMemo(() => {
     const g = new Map(), t = q.trim().toLowerCase();
-    for (const m of data?.matches ?? []) if (!t || `${m.home} ${m.away} ${m.league_name} ${m.country}`.toLowerCase().includes(t)) { const k = m.country + " · " + m.league_name; g.set(k, [...(g.get(k) ?? []), m]); }
+    for (const m of data?.matches ?? []) if (!t || `${m.home} ${m.away} ${m.league_name} ${m.country}`.toLowerCase().includes(t)) { const k = m.country + ", " + m.league_name; g.set(k, [...(g.get(k) ?? []), m]); }
     return [...g];
   }, [data, q]);
   return <div className="stack" style={{ maxWidth: 1028, margin: "auto" }}><Stage title="Matches" side={<div className="plain"><Seg label="Sport" value={sport} onChange={setSport} options={SPORTS.slice(1)} /></div>}><Seg label="Day" value={d} onChange={setD} options={[[0, "Today"], [1, "Tomorrow"], [2, date(Date.now() + 2 * 864e5, { weekday: "short" })], [3, date(Date.now() + 3 * 864e5, { weekday: "short" })]]} /></Stage>
@@ -45,9 +45,9 @@ export function Matches() {
   </div>;
 }
 function MatchRow({ m }) {
-  const body = <><div className="soft small num" style={{ width: 44 }}>{m.state === "scheduled" ? clock(m.kickoff) : m.state === "live" ? <span className="win">Live</span> : m.state === "final" ? "FT" : "Off"}</div>
+  const body = <><div className="soft small num" style={{ width: 40 }}>{m.state === "scheduled" ? clock(m.kickoff) : m.state === "live" ? <span className="win">Live</span> : m.state === "final" ? "FT" : "Off"}</div>
     <div className="grow stack" style={{ gap: 4 }}>{[["home", "logo_h", "hs"], ["away", "logo_a", "as"]].map(([k, l, s]) => <div className="row" style={{ gap: 7 }} key={k}><Crest src={m[l]} name={m[k]} size={22} /><span className="cut grow">{m[k]}</span>{m.state !== "scheduled" && <b className="num">{m[s]}</b>}</div>)}</div>
-    {m.pick ? <div style={{ textAlign: "right", maxWidth: "38%" }}><div className="small">{m.pick.label}</div><b className="num">{pct(m.pick.p)}</b></div> : <span className="small soft">{m.locked ? "Locked" : ""}</span>}</>;
+    {m.pick ? <><div className="small" style={{ textAlign: "right", maxWidth: "27%" }}>{m.pick.label}</div><Chance p={m.pick.p} size={46} /></> : <span className="small soft">{m.locked ? "Locked" : ""}</span>}</>;
   return <Link className="row pad" style={{ textDecoration: "none", padding: "11px 15px" }} to={m.locked ? "/app/plan" : "/app/match/" + encodeURIComponent(m.id)}>{body}</Link>;
 }
 
@@ -60,10 +60,10 @@ export function Match() {
   const rest = m.options.filter((x) => !sides.some(([k]) => k === x.market)).filter((x) => foot || x.p >= .5);
   return <div className="stack loose" style={{ maxWidth: 720, margin: "auto" }}>
     <header className="stack tight" style={{ paddingTop: 12 }}><button className="link" style={{ justifySelf: "start" }} onClick={() => nav(-1)}>Back</button>
-      <div className="mhead"><p className="small">{m.country} · {m.league_name} · {date(m.kickoff, { weekday: "short", day: "numeric", month: "short" })}, {clock(m.kickoff)}</p><h1><span><Crest src={m.logo_h} name={m.home} size={52} />{m.home}<Form list={m.form[0]} /></span><i>{m.state !== "scheduled" && m.hs != null ? `${m.hs}–${m.as}` : "v"}</i><span><Crest src={m.logo_a} name={m.away} size={52} />{m.away}<Form list={m.form[1]} /></span></h1></div></header>
+      <div className="mhead"><p className="small">{m.league_name}, {date(m.kickoff, { weekday: "short", day: "numeric", month: "short" })}, {clock(m.kickoff)}</p><h1><span><Crest src={m.logo_h} name={m.home} size={52} />{m.home}<Form list={m.form[0]} /></span><i>{m.state !== "scheduled" && m.hs != null ? `${m.hs}–${m.as}` : "v"}</i><span><Crest src={m.logo_a} name={m.away} size={52} />{m.away}<Form list={m.form[1]} /></span></h1></div></header>
     <div><div className={"tribar " + m.sport}>{sides.map(([k]) => <span key={k} className={{ 1: "h", H: "h", X: "d", 2: "a", A: "a" }[k]} style={{ flex: Math.max(.12, o[k].p) }}>{pct(o[k].p)}</span>)}</div><div className="triname">{sides.map(([k, n]) => <span className="cut" key={k}>{n}</span>)}</div></div>
     {m.grid && <section className="stack"><h2>Score map</h2><ScoreMap grid={m.grid} home={m.home} away={m.away} /></section>}
-    {m.pick && <section className="stack"><h2>The pick</h2><div className="card pick"><div className="row between"><h3>{m.pick.label}</h3><span className="num big">{pct(m.pick.p)}</span></div><Bar p={m.pick.p} price={m.pick.price_known ? m.pick.price : null} sport={m.sport} /><p className="small"><Price o={m.pick} /></p><ul className="small">{m.reasons.map((r) => <li key={r}>{r}</li>)}</ul>{m.state === "scheduled" && <div className="row"><BetButton text={`${m.home} v ${m.away}: ${m.pick.label}`} /></div>}</div></section>}
+    {m.pick && <section className="stack"><h2>The pick</h2><div className="card pick"><div className="row between"><div className="grow"><h3>{m.pick.label}</h3><p className="small" style={{ marginTop: 6 }}><Price o={m.pick} /></p></div><Chance p={m.pick.p} price={m.pick.price_known ? m.pick.price : null} size={92} /></div><ul className="small">{m.reasons.map((r) => <li key={r}>{r}</li>)}</ul>{m.state === "scheduled" && <div className="row"><BetButton text={`${m.home} v ${m.away}: ${m.pick.label}`} /></div>}</div></section>}
     <section className="stats"><div><div className="v num">{m.exp.map((x) => (foot ? x.toFixed(1) : x)).join(" – ")}</div><div className="k">{foot ? "Expected goals" : "Projected score"}</div></div>{foot && m.scores && <div><div className="v num">{m.scores[0].slice(0, 2).join("–")}</div><div className="k">Likeliest score, {pct(m.scores[0][2])}</div></div>}{m.corners && <div><div className="v num">{m.corners}</div><div className="k">Expected corners</div></div>}<div><div className="v num">{m.rating.join(" / ")}</div><div className="k">Team rating</div></div></section>
     <section className="stack"><h2>Every chance</h2><div className="card list"><div className="mk small soft"><span>Market</span><span>Chance</span><span /><span>Fair</span></div>{rest.map((x) => <div className="mk" key={x.market}><span>{x.label}</span><Bar p={x.p} price={x.price_known ? x.price : null} sport={m.sport} /><b className="num">{pct(x.p)}</b><span className="num soft">{x.fair.toFixed(2)}</span></div>)}</div><p className="small soft">Fair is the odds with no bookmaker cut. Anything lower pays you less than the risk.</p></section>
     {m.form.some((f) => f.length) && <section className="stack"><h2>Last games</h2><div className="cols" style={{ gap: 14 }}>{[m.home, m.away].map((n, i) => <div className="card list" key={n}><div className="pad small"><b>{n}</b></div>{[...m.form[i]].reverse().map((g) => <div className="row small" style={{ padding: "8px 15px" }} key={g[5]}><Form list={[g]} /><b className="num">{g[1]}–{g[2]}</b><span className="grow cut soft">{g[4] === "H" ? "v" : "at"} {g[3]}</span></div>)}</div>)}</div></section>}
@@ -96,7 +96,7 @@ export function Record() {
     <Stage title="The record" sub="Picks lock before kick-off. Wins and losses both stay." />
     <div className="stack loose" style={{ width: "100%", maxWidth: 776, margin: "0 auto" }}><section className="stack">
       {a.daily.n ? <div className="stats"><Stat v={pct(a.daily.hit)} k={`${a.daily.won} of ${a.daily.n} daily picks landed`} /><Stat v={pct(a.daily.claimed)} k="What we said it would be" /><Stat v={(a.daily.units > 0 ? "+" : "") + a.daily.units} k={`Profit in stakes, on ${a.daily.priced} picks with a known price`} />{a.value.n > 0 && <Stat v={pct(a.value.hit)} k={`Value picks, ${a.value.won} of ${a.value.n}`} />}{Object.values(a.slips).map((s) => <Stat key={s.name} v={`${s.won} of ${s.n}`} k={s.name + " slips landed"} />)}</div> : <Empty title="No settled picks yet">The first results show here as soon as the first games finish.</Empty>}{data.recent.length > 4 && <div className="card pad stack tight"><b className="small">Last {Math.min(60, data.recent.length)} picks, newest first</b><div className="strip" role="img" aria-label="Won and lost picks in order">{data.recent.slice(0, 60).map((p) => <i key={p.id} className={p.status} />)}</div></div>}</section>
-    {data.recent.length > 0 && <section className="stack"><h2>Latest results</h2><div className="card list">{data.recent.slice(0, 30).map((p) => <div className="row between" style={{ padding: "10px 15px" }} key={p.id}><div className="grow"><div className="cut" style={{ fontWeight: 600 }}>{p.label}</div><div className="small soft cut">{date(p.kickoff)} · {p.home} {p.score?.join("–") ?? "v"} {p.away}</div></div><span className="small soft num">{pct(p.p)}</span><Status s={p.status} /></div>)}</div></section>}
+    {data.recent.length > 0 && <section className="stack"><h2>Latest results</h2><div className="card list">{data.recent.slice(0, 30).map((p) => <div className="row between" style={{ padding: "10px 15px" }} key={p.id}><div className="grow"><div className="cut" style={{ fontWeight: 600 }}>{p.label}</div><div className="small soft cut">{date(p.kickoff)}, {p.home} {p.score?.join("–") ?? "v"} {p.away}</div></div><span className="small soft num">{pct(p.p)}</span><Status s={p.status} /></div>)}</div></section>}
     {b && <section className="stack"><div><h2>Test on past seasons</h2><p className="small soft">{date(b.from, { month: "short", year: "numeric" })} to {date(b.to, { month: "short", year: "numeric" })}. The engine only saw games from before each one it picked. This is a test, not money won.</p></div>
       <div className="stats"><Stat v={pct(b.daily_hit)} k={`of ${b.daily_picks.toLocaleString()} daily picks landed`} /><Stat v={pct(b.slips.safe?.hit)} k={`Safe slips landed, average odds ${b.slips.safe?.avg_price}`} /><Stat v={pct(b.slips.balanced?.hit)} k={`Balanced slips landed, average odds ${b.slips.balanced?.avg_price}`} />{b.value && <Stat v={(b.value.roi > 0 ? "+" : "") + (b.value.roi * 100).toFixed(1) + "%"} k={`Return on ${b.value.bets.toLocaleString()} value picks at the best price`} />}</div>
       <Calibration rows={b.calibration} /><a className="btn line" style={{ justifySelf: "start" }} href="/test">See all {b.daily_picks.toLocaleString()} test picks</a>
@@ -109,14 +109,14 @@ function Calibration({ rows }) {
 }
 
 export function Bets() {
-  const { data, error, reload } = useLoad("/bets"), { toast } = useApp(), job = useJob(), [lim, setLim] = useState(null);
+  const { data, error, reload } = useLoad("/bets"), { toast, user } = useApp(), money = (n) => stakes(n, user.sign), job = useJob(), [lim, setLim] = useState(null);
   if (error && !data) return <Fail error={error} retry={reload} />;
   if (!data) return <Spin />;
   const s = data.stats, over = s.limit && s.month > s.limit;
   return <div className="stack loose" style={{ maxWidth: 1028, margin: "auto" }}><Stage title="My bets" /><div className="stack loose" style={{ width: "100%", maxWidth: 720, margin: "0 auto" }}>
     <div className="stats"><Stat v={<span className={s.profit < 0 ? "loss" : "win"}>{s.profit < 0 ? "−" : "+"}{money(Math.abs(s.profit))}</span>} k="Profit so far" /><Stat v={s.settled ? pct(s.won / s.settled) : "–"} k={`${s.won} of ${s.settled} won`} /><Stat v={money(s.month)} k={s.limit ? `Staked this month, limit ${money(s.limit)}` : "Staked this month"} /></div>
     {over && <div className="note bad">You have passed your monthly limit. It is a good time to stop until next month.</div>}
-    <form className="row" style={{ alignItems: "end" }} onSubmit={(e) => { e.preventDefault(); job.run(async () => { await api("/me", { stake_limit: Number(lim) || null }, "PATCH"); toast("Limit saved"); reload(); }); }}><label className="field grow">Monthly limit (₦)<input inputMode="numeric" placeholder="No limit set" value={lim ?? s.limit ?? ""} onChange={(e) => setLim(e.target.value.replace(/\D/g, ""))} /></label><button className="btn line" disabled={job.busy || lim == null}>Save</button></form>{job.error && <div className="note bad">{job.error}</div>}
-    {data.bets.length ? <div className="card list">{data.bets.map((b) => <div className="row between" style={{ padding: "10px 15px" }} key={b.id}><div className="grow"><div className="cut" style={{ fontWeight: 600 }}>{b.label}</div><div className="small soft cut">{b.title} · {money(b.stake)} at {b.odds.toFixed(2)}</div></div><Status s={b.status} />{b.status === "open" && <button className="icon" aria-label={"Remove " + b.label} onClick={() => api("/bets/" + b.id, undefined, "DELETE").then(reload, (e) => toast(e.message))}><Trash2 size={16} /></button>}</div>)}</div> : <Empty title="Nothing here yet">Open a pick and tap Track. Results fill in by themselves.</Empty>}
+    <form className="row" style={{ alignItems: "end" }} onSubmit={(e) => { e.preventDefault(); job.run(async () => { await api("/me", { stake_limit: Number(lim) || null }, "PATCH"); toast("Limit saved"); reload(); }); }}><label className="field grow">Monthly limit ({user.sign.trim()})<input inputMode="numeric" placeholder="No limit set" value={lim ?? s.limit ?? ""} onChange={(e) => setLim(e.target.value.replace(/\D/g, ""))} /></label><button className="btn line" disabled={job.busy || lim == null}>Save</button></form>{job.error && <div className="note bad">{job.error}</div>}
+    {data.bets.length ? <div className="card list">{data.bets.map((b) => <div className="row between" style={{ padding: "10px 15px" }} key={b.id}><div className="grow"><div className="cut" style={{ fontWeight: 600 }}>{b.label}</div><div className="small soft cut">{b.title}, {money(b.stake)} at {b.odds.toFixed(2)}</div></div><Status s={b.status} />{b.status === "open" && <button className="icon" aria-label={"Remove " + b.label} onClick={() => api("/bets/" + b.id, undefined, "DELETE").then(reload, (e) => toast(e.message))}><Trash2 size={16} /></button>}</div>)}</div> : <Empty title="Nothing here yet">Open a pick and tap Track. Results fill in by themselves.</Empty>}
   </div></div>;
 }

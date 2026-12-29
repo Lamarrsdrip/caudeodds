@@ -10,12 +10,12 @@ export interface User {
   id: string; email: string; email_key: string; name: string; password_hash: string; role: "user" | "admin";
   created_at: string; access_until: string | null; plan: "trial" | "paid" | "none"; session: number; disabled?: boolean;
   device?: string; ref_code: string; referred_by?: string | null; credited: string[]; notify: Notify; bookmaker?: "sportybet" | "stake" | null; mailed?: Record<string, string>; seen_on?: string[];
-  stake_limit?: number | null; last_seen?: string; reset?: { hash: string; until: string; tries: number } | null;
+  stake_limit?: number | null; country?: string; last_seen?: string; reset?: { hash: string; until: string; tries: number } | null;
 }
 export interface Payment {
-  id: string; user_id: string; email: string; plan_id: string; plan_name: string; days: number; method: "bachs" | "bank" | "crypto";
-  currency: "NGN" | "USD"; amount: number; status: "pending" | "review" | "paid" | "rejected"; created_at: string; updated_at: string;
-  sender?: string; reference?: string; proof?: string; checkout_id?: string; checkout_url?: string; note?: string; network?: string;
+  id: string; user_id: string; email: string; plan_id: string; plan_name: string; days: number; method: "xaucloud" | "bank" | "crypto";
+  currency: "NGN" | "USD"; amount: number; status: "pending" | "review" | "paid" | "rejected" | "expired"; created_at: string; updated_at: string;
+  sender?: string; reference?: string; proof?: string; checkout_url?: string; note?: string; network?: string; country?: string;
 }
 export const users = db.collection<User>("users");
 export const payments = db.collection<Payment>("payments");
@@ -35,7 +35,7 @@ export async function connect(): Promise<void> {
   await client.connect();
   await Promise.all([
     users.createIndex({ id: 1 }, { unique: true }), users.createIndex({ email: 1 }, { unique: true }), users.createIndex({ ref_code: 1 }), users.createIndex({ device: 1 }, { sparse: true }),
-    payments.createIndex({ id: 1 }, { unique: true }), payments.createIndex({ status: 1, created_at: -1 }), payments.createIndex({ checkout_id: 1 }, { sparse: true }),
+    payments.createIndex({ id: 1 }, { unique: true }), payments.createIndex({ status: 1, created_at: -1 }), payments.createIndex({ method: 1, status: 1, updated_at: 1 }),
     matches.createIndex({ id: 1 }, { unique: true }), matches.createIndex({ day: 1, kickoff: 1 }), matches.createIndex({ league: 1, kickoff: -1 }), matches.createIndex({ league: 1, slug: 1 }), db.collection("visits").createIndex({ day: 1, kind: 1, name: 1 }, { unique: true }),
     picks.createIndex({ id: 1 }, { unique: true }), picks.createIndex({ day: -1, kind: 1 }), picks.createIndex({ status: 1, kickoff: -1 }),
     slips.createIndex({ id: 1 }, { unique: true }), slips.createIndex({ day: -1 }),
@@ -47,6 +47,6 @@ export const close = () => client.close();
 export async function getKv<T>(key: string, fallback: T): Promise<T> { const d = await kv.findOne({ _id: key }); return (d?.["value"] as T) ?? fallback; }
 export async function setKv(key: string, value: unknown): Promise<void> { await kv.updateOne({ _id: key }, { $set: { value } }, { upsert: true }); }
 export const nowIso = () => new Date().toISOString();
-/** Calendar day in Lagos (UTC+1 all year), which is how picks are grouped. */
-export const lagosDay = (t = Date.now()) => new Date(t + 3600_000).toISOString().slice(0, 10);
+/** Calendar day in UTC, which is how picks are grouped for everyone. */
+export const dayOf = (t = Date.now()) => new Date(t).toISOString().slice(0, 10);
 export const log = (who: string, action: string, detail: unknown = null) => audit.insertOne({ at: nowIso(), who, action, detail });

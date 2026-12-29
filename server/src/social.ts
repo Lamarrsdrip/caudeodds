@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import { HttpError } from "./auth.js";
-import { getKv, lagosDay, matches, nowIso, picks, posts, setKv } from "./db.js";
+import { getKv, dayOf, matches, nowIso, picks, posts, setKv } from "./db.js";
 import { env } from "./env.js";
 import { freePick } from "./record.js";
 import { getSecret, getSettings, setSecret } from "./settings.js";
@@ -10,7 +10,7 @@ import { matchCard, resultsCard } from "./site/og.js";
 // Two posts a day at most: the free pick, then how the day ended. Losses are
 // posted the same way as wins. Paid picks are never posted before they settle.
 type Channel = "x" | "telegram";
-const pct = (p: number) => Math.round(p * 100) + "%", hour = (iso: string) => new Date(Date.parse(iso) + 3600_000).toISOString().slice(11, 16);
+const pct = (p: number) => Math.round(p * 100) + "%", hour = (iso: string) => iso.slice(11, 16);
 
 export async function makePosts(now = Date.now()): Promise<void> {
   const s = await getSettings(), on = await connected(), channels = (["x", "telegram"] as const).filter((c) => on[c]);
@@ -18,13 +18,13 @@ export async function makePosts(now = Date.now()): Promise<void> {
   const add = async (kind: "free" | "results", day: string, text: string, ref: string) => {
     for (const c of channels) if (s.social[`${c}_${kind}`]) await posts.updateOne({ key: `${kind}:${day}:${c}` }, { $setOnInsert: { key: `${kind}:${day}:${c}`, channel: c, kind, day, text, ref, status: "waiting", tries: 0, at: nowIso() } }, { upsert: true });
   };
-  const day = lagosDay(now), h = new Date(now + 3600_000).getUTCHours();
+  const day = dayOf(now), h = new Date(now).getUTCHours();
   const f = h >= 8 ? await freePick(day) : null;
   if (f && f["status"] === "open" && Date.parse(f["kickoff"]) > now + 600_000) {
     const m = await matches.findOne({ id: f["match_id"] });
-    await add("free", day, `Free pick today: ${f["label"]}\n${f["home"]} v ${f["away"]}, ${hour(f["kickoff"])} Lagos time\n\nChance ${pct(f["p"])}. Only take it at ${f["min_odds"].toFixed(2)} or higher.\n\n18+. No pick is certain.\n${m ? SITE + matchUrl(m) : SITE + "/predictions"}`, f["match_id"]);
+    await add("free", day, `Free pick today: ${f["label"]}\n${f["home"]} v ${f["away"]}, ${hour(f["kickoff"])} UTC\n\nChance ${pct(f["p"])}. Only take it at ${f["min_odds"].toFixed(2)} or higher.\n\n18+. No pick is certain.\n${m ? SITE + matchUrl(m) : SITE + "/predictions"}`, f["match_id"]);
   }
-  const before = lagosDay(now - 86_400_000), done = h >= 8 ? await picks.find({ day: before, kind: "daily" }).toArray() : [], real = done.filter((p) => p["status"] !== "void");
+  const before = dayOf(now - 86_400_000), done = h >= 8 ? await picks.find({ day: before, kind: "daily" }).toArray() : [], real = done.filter((p) => p["status"] !== "void");
   if (real.length >= 3 && done.every((p) => p["status"] !== "open")) {
     const won = real.filter((p) => p["status"] === "won").length, said = real.reduce((a, p) => a + p["p"], 0) / real.length;
     await add("results", before, `Yesterday ${won} of ${real.length} picks landed.\n\nWe expected ${pct(said)}, we got ${pct(won / real.length)}.\n\nEvery pick, won or lost:\n${SITE}/record`, before);

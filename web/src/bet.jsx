@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { burst } from "./pop.js";
 import { api, Sheet, useApp } from "./lib.jsx";
 
 const NAMES = { sportybet: "SportyBet", stake: "Stake" };
@@ -8,7 +9,8 @@ function target(b, slip, links) {
   return slip?.stake ? { url: slip.stake, ready: true } : { url: links.stake, ready: false };
 }
 export function Choose({ onPick, onClose }) {
-  return <Sheet title="Where do you bet?" onClose={onClose}><div className="row">{Object.entries(NAMES).map(([k, n]) => <button key={k} className="btn line grow" onClick={() => onPick(k)}>{n}</button>)}</div><p className="small soft">You choose once. We open it for you and never ask for your password there.</p></Sheet>;
+  const { config } = useApp();
+  return <Sheet title="Where do you bet?" onClose={onClose}><div className="row">{Object.keys(config?.links ?? NAMES).map((k) => <button key={k} className="btn line grow" onClick={(e) => { burst(e.currentTarget, k === "stake" ? "#a4d9f5" : "#ffb06b"); onPick(k); }}>{NAMES[k]}</button>)}</div><p className="small soft">You choose once. We open it for you and never ask for your password there.</p></Sheet>;
 }
 export function BetButton({ slip, text }) {
   const { user, setUser, config, toast } = useApp(), [ask, setAsk] = useState(false), mine = user?.bookmaker;

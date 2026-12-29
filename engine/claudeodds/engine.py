@@ -9,7 +9,6 @@ import time
 import traceback
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from zoneinfo import ZoneInfo
 
 import joblib
 import numpy as np
@@ -25,7 +24,6 @@ log = logging.getLogger("claudeodds")
 ROOT = Path(__file__).resolve().parent.parent
 DATA = Path(os.environ.get("CLAUDEODDS_DATA", ROOT / "data"))
 SEED = ROOT / "seed"
-LAGOS = ZoneInfo("Africa/Lagos")
 now = lambda: datetime.now(timezone.utc)
 
 
@@ -264,7 +262,7 @@ class Engine:
         named = lambda o: {**o, "label": pk.label(o["market"], f["home"], f["away"])} if o else None
         k = datetime.fromisoformat(f["kickoff"])
         return {"id": f["id"], "sport": f["sport"], "league": f["league"], "league_name": info[0], "country": info[1], "rank": rank, "kickoff": f["kickoff"],
-                "day": str(k.astimezone(LAGOS).date()), "home": f["home"], "away": f["away"], "logo_h": f.get("logo_h"), "logo_a": f.get("logo_a"),
+                "day": str(k.astimezone(timezone.utc).date()), "home": f["home"], "away": f["away"], "logo_h": f.get("logo_h"), "logo_a": f.get("logo_a"),
                 "options": [named(o) for o in options], "pick": named(pk.best_pick(options, muted)), "value": named(pk.value_pick(options)), **extra}
 
     def _publish(self, cards, muted):

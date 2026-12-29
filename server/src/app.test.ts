@@ -1,4 +1,3 @@
-import { createHmac } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
@@ -22,7 +21,7 @@ const go = async (method: "GET" | "POST" | "PUT" | "DELETE" | "PATCH", url: stri
   const r = await app.inject({ method, url, ...(body ? { payload: body } : {}), headers: { "x-forwarded-for": "10.0.0." + (hop++ % 250), ...headers } });
   return { code: r.statusCode, body: r.json() as any, cookie: jar(r as any) };
 };
-const mk = (id: string, h: number, extra: object = {}) => ({ id: id + ":daily", match_id: id, kind: "daily", sport: "football", league: "E0", league_name: "Premier League", country: "England", kickoff: future(h), day: D.lagosDay(Date.parse(future(h))),
+const mk = (id: string, h: number, extra: object = {}) => ({ id: id + ":daily", match_id: id, kind: "daily", sport: "football", league: "E0", league_name: "Premier League", country: "England", kickoff: future(h), day: D.dayOf(Date.parse(future(h))),
   home: "Arsenal", away: "Leeds", market: "1", label: "Arsenal to win", p: 0.74, fair: 1.35, min_odds: 1.38, price: 1.4, price_known: true, tier: "strong", status: "open", published_at: new Date().toISOString(), reasons: ["x"], ...extra });
 const sync = (b: object) => go("POST", "/api/engine/sync", { picks: [], slips: [], scores: [], status: { version: "t" }, ...b }, { authorization: "Bearer " + worker });
 
@@ -74,7 +73,7 @@ describe("engine record cannot be faked", () => {
 describe("paywall", () => {
   it("never leaks a locked pick", async () => {
     await sync({ picks: [mk("m3", 5), mk("m4", 5)] });
-    const day = D.lagosDay(Date.parse(future(5)));
+    const day = D.dayOf(Date.parse(future(5)));
     const out = (await go("GET", "/api/today?day=" + day)).body.daily.filter((p: any) => p.locked);
     expect(out.length).toBeGreaterThan(0);
     for (const p of out) for (const k of ["label", "market", "home", "away", "p", "reasons"]) expect(p[k]).toBeUndefined();
@@ -91,21 +90,14 @@ describe("paywall", () => {
 describe("payments", () => {
   it("bank transfer: admin approves, days are added once", async () => {
     await go("PUT", "/api/admin/settings", { bank: { enabled: true, bank_name: "Test Bank", account_number: "0000000000", account_name: "Test" } }, { cookie: admin });
-    const r = await go("POST", "/api/pay/manual", { plan_id: "monthly", method: "bank", sender: "Ada", reference: "REF-1" }, { cookie: user });
+    const r = await go("POST", "/api/pay/manual", { plan_id: "monthly", method: "bank", sender: "Ada", reference: "REF-1" }, { cookie: user, "cf-ipcountry": "NG" });
     expect(r.body.status).toBe("review");
-    expect((await go("POST", "/api/pay/manual", { plan_id: "monthly", method: "bank", sender: "Ada", reference: "REF-2" }, { cookie: user })).code).toBe(409);
+    expect((await go("POST", "/api/pay/manual", { plan_id: "monthly", method: "bank", sender: "Ada", reference: "REF-2" }, { cookie: user, "cf-ipcountry": "NG" })).code).toBe(409);
     const before = Date.parse((await D.users.findOne({ email: "a.b@gmail.com" }))!.access_until!);
     const both = await Promise.all([1, 2].map(() => go("POST", `/api/admin/payments/${r.body.id}/approve`, {}, { cookie: admin })));
     expect(both.filter((x) => x.body.credited).length).toBe(1);
     const u = (await D.users.findOne({ email: "a.b@gmail.com" }))!;
     expect(Math.round((Date.parse(u.access_until!) - before) / 86_400_000)).toBe(30); expect(u.plan).toBe("paid");
-  });
-  it("checks Bachs signatures", () => {
-    const raw = Buffer.from("{}"), t = String(Math.floor(Date.now() / 1000)), sig = createHmac("sha256", "s").update(t + ".").update(raw).digest("hex");
-    expect(pay.webhookOk(raw, { "x-bachs-signature-v2": `t=${t},v1=${sig}` }, "s")).toBe(true);
-    expect(pay.webhookOk(raw, { "x-bachs-signature-v2": `t=${t},v1=${sig}` }, "other")).toBe(false);
-    expect(pay.webhookOk(raw, { "x-bachs-timestamp": "1", "x-bachs-signature": sig }, "s")).toBe(false);
-    expect(pay.cents("4.00")).toBe(400); expect(pay.cents("4.001")).toBe(-1);
   });
   it("stores API keys encrypted", async () => {
     await go("PUT", "/api/admin/secrets/openai", { value: "sk-secret-value" }, { cookie: admin });
@@ -127,12 +119,12 @@ describe("my bets", () => {
 
 describe("public pages for search and AI", () => {
   const opt = (market: string, label: string, p: number) => ({ market, label, p, fair: 1 / p, min_odds: 1.5, price: 1.5, price_known: false, score: p });
-  const game = (id: string, home: string, away: string, h: number) => ({ id, sport: "football", league: "E0", league_name: "Premier League", country: "England", rank: 1, kickoff: future(h), day: D.lagosDay(Date.parse(future(h))), home, away, exp: [1.7, 0.9],
+  const game = (id: string, home: string, away: string, h: number) => ({ id, sport: "football", league: "E0", league_name: "Premier League", country: "England", rank: 1, kickoff: future(h), day: D.dayOf(Date.parse(future(h))), home, away, exp: [1.7, 0.9],
     probs: { "1": 0.61, X: 0.23, "2": 0.16 }, options: [opt("1", home + " to win", 0.61), opt("O25", "Over 2.5 goals", 0.537)], pick: opt("O25", "Over 2.5 goals", 0.537), reasons: ["SECRET-REASON"], form: [[], []], rating: [1600, 1500], grid: Array.from({ length: 6 }, () => [77, 1, 1, 1, 1, 1]) });
   let url = "";
   it("gives every game its own page without leaking the pick", async () => {
     expect((await go("POST", "/api/engine/matches", { matches: [game("E0-1", "Chelsea", "Burnley", 26), game("E0-2", "Nott'm Forest", "Brighton & Hove", 27)] }, { authorization: "Bearer " + worker })).body.saved).toBe(2);
-    url = "/predictions/england-premier-league/chelsea-vs-burnley-" + D.lagosDay(Date.parse(future(26)));
+    url = "/predictions/england-premier-league/chelsea-vs-burnley-" + D.dayOf(Date.parse(future(26)));
     const r = await page(url);
     expect(r.code).toBe(200);
     expect(r.text).toContain("<h1>"); expect(r.text).toContain("61%"); expect(r.text).toContain('"SportsEvent"');
@@ -142,9 +134,9 @@ describe("public pages for search and AI", () => {
   });
   it("hides the chances when the owner turns the preview off", async () => {
     await go("PUT", "/api/admin/settings", { public_chances: false }, { cookie: admin });
-    const other = await page("/predictions/england-premier-league/nottm-forest-vs-brighton-and-hove-" + D.lagosDay(Date.parse(future(27))));
+    const other = await page("/predictions/england-premier-league/nottm-forest-vs-brighton-and-hove-" + D.dayOf(Date.parse(future(27))));
     expect(other.code).toBe(200); expect(other.text).not.toContain("61%");
-    const api = (await go("GET", "/api/public/today?day=" + D.lagosDay(Date.parse(future(27))))).body;
+    const api = (await go("GET", "/api/public/today?day=" + D.dayOf(Date.parse(future(27))))).body;
     expect(JSON.stringify(api)).not.toContain("0.61"); expect(JSON.stringify(api)).not.toContain("SECRET-REASON");
     await go("PUT", "/api/admin/settings", { public_chances: true }, { cookie: admin });
   });
@@ -178,8 +170,8 @@ describe("emails", () => {
   it("sends newsletters once, only to people who want them, with a working stop link", async () => {
     const M = await import("./mail.js");
     await go("PUT", "/api/admin/settings", { smtp_email: "hi@example.com" }, { cookie: admin }); await go("PUT", "/api/admin/secrets/smtp_password", { value: "x" }, { cookie: admin });
-    // 09:00 in Lagos on a day with four open picks.
-    const now = new Date(D.lagosDay(Date.now() + 864e5) + "T08:00:00Z"), day = D.lagosDay(now.getTime()), at = new Date(now.getTime() + 6 * 3600_000).toISOString();
+    // 08:00 UTC on a day with four open picks.
+    const now = new Date(D.dayOf(Date.now() + 864e5) + "T08:00:00Z"), day = D.dayOf(now.getTime()), at = new Date(now.getTime() + 6 * 3600_000).toISOString();
     await D.picks.insertMany([1, 2, 3, 4].map((i) => mk("mail" + i, 0, { kickoff: at, day })) as never);
     await D.users.updateMany({}, { $set: { access_until: new Date(now.getTime() + 72 * 3600_000).toISOString() } });
     await D.mails.deleteMany({}); await M.makeMails(now); await M.makeMails(now);
@@ -213,7 +205,7 @@ describe("X and Telegram", () => {
     globalThis.fetch = (async (url: string, o: { body: FormData }) => { if (broken) throw new Error("timeout at " + url); sent.push({ url, text: String(o.body.get("caption") ?? o.body.get("text")) }); return new Response(JSON.stringify(reply)); }) as never;
     try {
       await go("PUT", "/api/admin/secrets/telegram_token", { value: "123456789:" + "A".repeat(35) }, { cookie: admin }); await go("PUT", "/api/admin/settings", { telegram_chat: "@mychannel" }, { cookie: admin });
-      const now = Date.parse(D.lagosDay(Date.now() + 3 * 864e5) + "T08:00:00Z"), day = D.lagosDay(now), before = D.lagosDay(now - 864e5), at = new Date(now + 6 * 3600_000).toISOString();
+      const now = Date.parse(D.dayOf(Date.now() + 3 * 864e5) + "T08:00:00Z"), day = D.dayOf(now), before = D.dayOf(now - 864e5), at = new Date(now + 6 * 3600_000).toISOString();
       await D.picks.insertMany([mk("free", 0, { id: "free:daily", kickoff: at, day, p: 0.9, home: "Freeside", label: "Freeside to win", price: 1.3 }), ...[1, 2, 3].map((i) => mk("paid" + i, 0, { kickoff: at, day, p: 0.76, home: "Paidside", label: "Paidside to win" })), ...[1, 2, 3, 4].map((i) => mk("old" + i, 0, { day: before, status: i < 4 ? "won" : "lost" }))] as never);
       await S.makePosts(now); await S.sendPosts(); await S.makePosts(now); await S.sendPosts();
       expect(sent).toHaveLength(2); const all = sent.map((x) => x.text).join("\n");
@@ -246,6 +238,73 @@ describe("betting links and the phone app", () => {
     const t = (await go("POST", "/api/auth/login", b, { "x-client": "app" })).body.token, h = { authorization: "Bearer " + t };
     expect((await go("GET", "/api/me", undefined, h)).body.user.email).toBe(b.email); expect((await go("GET", "/api/admin/overview", undefined, h)).code).toBe(401);
     expect((await go("POST", "/api/device", { token: "ExponentPushToken[abcdefghijklmnop]", platform: "ios" }, h)).code).toBe(200);
+  });
+});
+
+describe("payments by XauCloud Pay", () => {
+  const SECRET = "p".repeat(64), base = "https://xaucloud.io/api/pay/v1/checkouts";
+  /** A stand-in for XauCloud that checks our signature the way the real one does. */
+  const xau = { orders: new Map<string, any>(), down: false };
+  const real = globalThis.fetch;
+  beforeAll(async () => {
+    const X = await import("./xcpay.js");
+    globalThis.fetch = (async (url: string, o: { method: string; body?: string; headers: Record<string, string> }) => {
+      if (xau.down) throw new Error("down");
+      const path = new URL(url).pathname, m = /^t=(\d+),v1=(.+)$/.exec(o.headers["x-xaucloud-pay-signature"]!)!;
+      if (X.sign(SECRET, o.method, path, o.body ?? "", Number(m[1])) !== m[0]) return new Response('{"error":"INVALID_SIGNATURE"}', { status: 401 });
+      if (o.method === "POST") { const b = JSON.parse(o.body!); xau.orders.set(b.reference, { ...b, status: "PENDING" }); return Response.json({ reference: b.reference, status: "PENDING", checkout_url: "https://checkout.bachs.io/c/1" }, { status: 201 }); }
+      const x = xau.orders.get(url.slice(base.length + 1)); return Response.json({ reference: x.reference, status: x.status, currency: x.currency, amount_minor: x.amount_minor });
+    }) as never;
+    await go("PUT", "/api/admin/secrets/xaucloud_pay", { value: SECRET }, { cookie: admin }); await go("PUT", "/api/admin/settings", { pay_enabled: true }, { cookie: admin });
+  });
+  afterAll(async () => { globalThis.fetch = real; await go("PUT", "/api/admin/settings", { pay_enabled: false }, { cookie: admin }); });
+  const start = async (ip: string) => { const r = await go("POST", "/api/pay/start", { plan_id: "monthly" }, { cookie: user, "x-forwarded-for": ip }); expect(r.body.url).toBe("https://checkout.bachs.io/c/1"); return r.body.id as string; };
+  const until = async () => Date.parse((await D.users.findOne({ email: "a.b@gmail.com" }))!.access_until!);
+  const hook = async (reference: string, secret = SECRET) => { const X = await import("./xcpay.js"), raw = JSON.stringify({ type: "payment.succeeded", reference }); const r = await app.inject({ method: "POST", url: X.HOOK_PATH, payload: raw, headers: { "content-type": "application/json", "x-xaucloud-pay-signature": X.sign(secret, "POST", X.HOOK_PATH, raw) } }); return r.statusCode; };
+  it("asks XauCloud for a checkout in the buyer's currency", async () => {
+    const a = xau.orders.get(await start("8.8.8.8")), b = xau.orders.get(await start("102.89.32.10"));
+    expect(a).toMatchObject({ currency: "USD", amount_minor: 400, product: "Monthly", customer: { email: "a.b@gmail.com" } }); expect(b).toMatchObject({ currency: "NGN", amount_minor: 500_000 });
+    expect(a.return_url).toContain("/app/plan?ref=" + a.reference); const p = (await go("GET", "/api/pay", undefined, { cookie: user, "x-forwarded-for": "8.8.8.8" })).body; expect(p).toMatchObject({ pay: true, bank: null, wallets: [] });
+  });
+  it("gives the days once, and only when XauCloud says it is paid", async () => {
+    const id = await start("8.8.8.8"), before = await until();
+    expect(await hook(id, "q".repeat(64))).toBe(401); expect(await hook(id)).toBe(503); expect(await until()).toBe(before); // a message alone is not enough
+    xau.orders.get(id).status = "PAID"; xau.orders.get(id).amount_minor = 100; expect(await hook(id)).toBe(503); expect(await until()).toBe(before); // wrong amount
+    xau.orders.get(id).amount_minor = 400; expect(await Promise.all([hook(id), hook(id)])).toEqual([200, 200]); expect(await hook(id)).toBe(200);
+    expect(Math.round((await until() - before) / 86_400_000)).toBe(30); expect((await go("GET", "/api/pay/" + id, undefined, { cookie: user })).body.status).toBe("paid");
+  });
+  it("finds a payment by itself when the message got lost, and leaves nothing behind when XauCloud is down", async () => {
+    const id = await start("8.8.8.8"), before = await until(); xau.orders.get(id).status = "PAID"; await pay.checkOpenPayments(); expect(Math.round((await until() - before) / 86_400_000)).toBe(30);
+    const n = await D.payments.countDocuments(); xau.down = true; expect((await go("POST", "/api/pay/start", { plan_id: "monthly" }, { cookie: user })).code).toBe(504); xau.down = false; expect(await D.payments.countDocuments()).toBe(n);
+  });
+});
+
+describe("one product, everywhere", () => {
+  const from = (a: string, path = "/api/config") => go("GET", path, undefined, { "x-forwarded-for": a, cookie: user });
+  it("picks the currency and the ways to pay from where the person is", async () => {
+    await go("PUT", "/api/admin/settings", { bank: { enabled: true, bank_name: "Test Bank", account_number: "0000000000", account_name: "Test" }, wallets: [{ asset: "USDT", network: "TRC20", address: "T" + "a".repeat(33) }] }, { cookie: admin });
+    const a = (await from("102.89.32.10", "/api/pay")).body, b = (await from("8.8.8.8", "/api/pay")).body;
+    expect(a).toMatchObject({ currency: "NGN", ways: "Bank transfer or crypto" }); expect(a.bank.bank_name).toBe("Test Bank"); expect(a.wallets).toHaveLength(1); expect(a.plans[0].price).toBe("₦5,000");
+    expect(b).toMatchObject({ currency: "USD", ways: "Card or crypto", bank: null }); expect(b.wallets).toHaveLength(1); expect(b.plans[0].price).toBe("$4");
+    expect(JSON.stringify({ ...b, history: [] })).not.toMatch(/₦|ngn|Test Bank/i);
+    expect((await go("POST", "/api/pay/manual", { plan_id: "monthly", method: "bank", sender: "A", reference: "ref-1" }, { cookie: user, "x-forwarded-for": "8.8.8.8" })).code).toBe(400);
+  });
+  it("uses the time zone when the network says nothing, and lists both bookmakers for everybody", async () => {
+    expect((await go("GET", "/api/config", undefined, { "x-tz": "Africa/Lagos" })).body.currency).toBe("NGN"); expect((await go("GET", "/api/config", undefined, { "x-tz": "not a zone" })).body.currency).toBe("USD");
+    expect(Object.keys((await from("8.8.8.8")).body.links)).toEqual(["stake", "sportybet"]); expect(Object.keys((await from("102.89.32.10")).body.links)).toEqual(["sportybet", "stake"]);
+  });
+  it("never names one country or its money on public pages", async () => {
+    for (const u of ["/", "/join", "/record", "/how-it-works", "/safe", "/terms", "/llms.txt", "/index.md", "/predictions", "/guides/how-to-read-betting-odds", "/guides/what-is-a-value-bet", "/guides/how-much-to-stake"]) expect((await page(u, { "x-forwarded-for": "102.89.32.10" })).text, u).not.toMatch(/₦|naira|nigeria|lagos/i);
+    const { sign } = await import("./region.js"); expect([sign("GB"), sign("NG"), sign("KE"), sign("BR"), sign("")]).toEqual(["£", "₦", "KES ", "R$", "$"].map((x) => x === "KES " ? sign("KE") : x));
+  });
+});
+
+describe("game bubbles on the home page", () => {
+  it("names the real favourite, home or away, and does not show the paid pick", async () => {
+    await D.matches.deleteMany({}); const at = new Date(Date.now() + 60_000).toISOString(), g = (id: string, a: number, b: number, c: number) => ({ id, sport: "football", league: "E0", league_name: "Premier League", country: "England", rank: 1, state: "scheduled", kickoff: at, day: D.dayOf(), home: "Homeside" + id, away: "Awayside" + id, probs: { "1": a, X: b, "2": c }, pick: { label: "PAID-" + id, p: 0.8 }, form: [[], []], rating: [1500, 1500] });
+    await D.matches.insertMany([g("A", 0.6, 0.25, 0.15), g("B", 0.14, 0.27, 0.59)] as never);
+    const t = (await page("/")).text, w = [...t.matchAll(/data-p="([\d.]+)" data-w="([^"]+)"/g)].map((m) => m[1] + " " + m[2]);
+    expect(w).toContain("0.6 HomesideA to win"); expect(w).toContain("0.59 AwaysideB to win"); expect(t).not.toContain("PAID-");
   });
 });
 

@@ -3,7 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState } f
 export async function api(path, body, method) {
   let r;
   try {
-    r = await fetch("/api" + path, { method: method || (body ? "POST" : "GET"), credentials: "same-origin", ...(body ? { headers: { "content-type": "application/json" }, body: JSON.stringify(body) } : {}) });
+    r = await fetch("/api" + path, { method: method || (body ? "POST" : "GET"), credentials: "same-origin", headers: { "x-tz": zone, ...(body ? { "content-type": "application/json" } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
   } catch { throw Object.assign(new Error("No connection. Check your internet and try again."), { code: 0 }); }
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw Object.assign(new Error(j.error || "Something went wrong. Try again."), { code: r.status });
@@ -28,10 +28,13 @@ export function useLoad(path, every) {
   return { data: s.path === path ? s.data : kept.get(path) ?? null, error: s.path === path ? s.error : null, reload: load };
 }
 export const pct = (p) => (p == null ? "–" : Math.round(p * 100) + "%");
-export const money = (n, c = "NGN") => (c === "NGN" ? "₦" + Math.round(n).toLocaleString("en-NG") : "$" + Number(n).toLocaleString("en-US", { minimumFractionDigits: n % 1 ? 2 : 0 }));
+export const money = (n, c = "USD") => (c === "NGN" ? "₦" + Math.round(n).toLocaleString("en-US") : "$" + Number(n).toLocaleString("en-US", { minimumFractionDigits: n % 1 ? 2 : 0 }));
+/** A person's own stakes, with the money sign of where they live. */
+export const stakes = (n, sign = "$") => sign + Math.round(n).toLocaleString("en-US");
+const zone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
 export const clock = (iso) => new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 export const date = (iso, o = { day: "numeric", month: "short" }) => new Date(iso).toLocaleDateString("en-GB", o);
-export const lagosDay = (add = 0) => new Date(Date.now() + 3600e3 + add * 864e5).toISOString().slice(0, 10);
+export const dayOf = (add = 0) => new Date(Date.now() + add * 864e5).toISOString().slice(0, 10);
 export const ago = (iso) => { if (!iso) return "never"; const m = Math.round((Date.now() - Date.parse(iso)) / 6e4); return m < 1 ? "just now" : m < 60 ? m + " min ago" : m < 1440 ? Math.round(m / 60) + " h ago" : Math.round(m / 1440) + " days ago"; };
 export const daysLeft = (iso) => Math.max(0, Math.ceil((Date.parse(iso) - Date.now()) / 864e5));
 
@@ -61,7 +64,7 @@ export function useJob() {
   const run = async (fn) => { if (busy) return undefined; setBusy(true); setError(""); try { return await fn(); } catch (e) { setError(e.message); return undefined; } finally { setBusy(false); } };
   return { busy, error, run, setError };
 }
-export const Brand = () => <><img src="/mark.png" alt="" width="30" height="30" />Claude<em>Odds</em></>;
+export const Brand = () => <><img src="/mark.png" alt="" width="30" height="30" />ClaudeOdds</>;
 export function deviceId() {
   try { let d = localStorage.getItem("co_device"); if (!d) { d = crypto.randomUUID(); localStorage.setItem("co_device", d); } return d; } catch { return undefined; }
 }

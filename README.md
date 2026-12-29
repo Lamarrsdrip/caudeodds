@@ -14,7 +14,7 @@ No paid sports API is used. Results and prices come from football-data.co.uk, fi
 
 1. **Database**: make a new MongoDB database. Do not reuse the XauCloud one.
 2. **Hostinger**: point a Node.js site at this repo. Build `npm run build`, start `npm start`. Add the values from `server/.env.example`.
-3. **Admin**: open `/admin`, sign in, set bank, wallets, Bachs and price under Settings.
+3. **Admin**: open `/admin`, sign in, set the prices under Settings, then connect XauCloud Pay (below).
 4. **VPS**: in Admin > Engine make a key. Copy the `engine` folder to the VPS, run `install-worker.ps1` (Windows) or `install-worker.sh` (Linux), paste the site address and key.
 
 After changing anything in `web/`, run `npm run web` and commit `server/public`, or the live site keeps the old screens.
@@ -45,6 +45,24 @@ All of it is in **Admin > X, Telegram, email**.
 - **Telegram:** make a bot with @BotFather, paste the token, add the bot to your channel as an admin, type the channel name.
 - **X:** make an app at developer.x.com with Read and Write access and OAuth 2.0 (web app), copy the callback address shown on the page into it, paste the Client ID and Secret, press Connect X. X may charge for posts.
 - Two posts a day at most: the free pick, then the day's results, wins and losses alike. Paid picks are never posted before they settle. A post that may already be up is never sent twice.
+
+## Payments: XauCloud Pay
+XauCloud takes the payments, with the Bachs account it already has. ClaudeOdds holds no Bachs key.
+
+1. The buyer taps Pay. ClaudeOdds asks XauCloud for a checkout, in a signed message.
+2. The buyer pays on the hosted checkout. Bachs tells XauCloud.
+3. XauCloud checks with Bachs, then tells ClaudeOdds in a signed message, and sends the buyer back.
+4. ClaudeOdds asks XauCloud once more, then adds the days. Once, however often it is told.
+
+To connect: **Admin > Settings > Private keys > Make the key**, paste it into XauCloud's Hostinger environment as `XAUCLOUD_PAY_CLAUDEODDS_SECRET`, redeploy XauCloud, press **Test XauCloud Pay**, then tick **Take payments through XauCloud**. The XauCloud side is in its repo, `docs/XAUCLOUD_PAY.md`. XauCloud only accepts `https://claudeodds.com` as the way back, unless `XAUCLOUD_PAY_CLAUDEODDS_SITE` says otherwise.
+
+## Currency and payment choices
+The server works out where a visitor is from their network address, with a file on the server and no outside service (`server/src/region.ts`). The currency follows from that, and the currency decides the ways to pay:
+
+- NGN: bank transfer and crypto
+- USD, everyone else: card and crypto
+
+The server enforces this too, not only the page. Nothing on the site explains or mentions it. Set both prices in **Admin > Settings**. Public pages, AI answers and search results are always in USD, days are counted in UTC, and every time is shown in the visitor's own time zone. People track their own stakes in the money of their country.
 
 ## Betting links
 Only SportyBet and Stake. A user picks one once, then every pick and slip has one Bet button. In **Admin > Picks and slips** you can add a SportyBet code or a Stake share link to a slip, and the button opens that slip ready to stake. Without one it copies the pick and opens the bookmaker. Users place the bet on the bookmaker's own side. The site never asks for a bookmaker password.

@@ -1,8 +1,9 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { bets, getKv, lagosDay, mails, nowIso, picks, setKv, slips, users, type User } from "./db.js";
+import { bets, getKv, dayOf, mails, nowIso, picks, setKv, slips, users, type User } from "./db.js";
 import { env } from "./env.js";
 import { emailReady, sendEmail } from "./notify.js";
 import { record } from "./record.js";
+import { sign } from "./region.js";
 import { getSettings } from "./settings.js";
 
 // Every email goes through one queue, so a busy day never loses a password code
@@ -15,10 +16,10 @@ export async function queueMail(key: string, m: Mail): Promise<void> {
 }
 export const queueQuietly = (key: string, m: Mail) => { queueMail(key, m).catch((e) => console.warn("mail queue:", (e as Error).message)); };
 
-const sign = (id: string) => createHmac("sha256", env.JWT_SECRET).update("unsubscribe:" + id).digest("base64url").slice(0, 32);
-export const stopLink = (id: string) => `${env.SITE_URL}/unsubscribe?u=${id}&t=${sign(id)}`;
+const seal = (id: string) => createHmac("sha256", env.JWT_SECRET).update("unsubscribe:" + id).digest("base64url").slice(0, 32);
+export const stopLink = (id: string) => `${env.SITE_URL}/unsubscribe?u=${id}&t=${seal(id)}`;
 export async function stopMail(id: string, t: string): Promise<boolean> {
-  const a = Buffer.from(sign(id)), b = Buffer.from(t);
+  const a = Buffer.from(seal(id)), b = Buffer.from(t);
   if (a.length !== b.length || !timingSafeEqual(a, b)) return false;
   await users.updateOne({ id }, { $set: { "notify.mail_picks": false, "notify.mail_week": false } });
   return true;
@@ -60,9 +61,9 @@ async function each(filter: object, fn: (u: User) => Promise<void>) { for await 
 /** Looks for anything worth an email. Safe to run as often as you like: every mail has its own key. */
 export async function makeMails(now = new Date()): Promise<void> {
   if (!(await emailReady())) return;
-  const s = await getSettings(), iso = now.toISOString(), plus = (h: number) => new Date(now.getTime() + h * 3600_000).toISOString(), day = lagosDay(now.getTime()), hour = (now.getUTCHours() + 1) % 24;
+  const s = await getSettings(), iso = now.toISOString(), plus = (h: number) => new Date(now.getTime() + h * 3600_000).toISOString(), day = dayOf(now.getTime()), hour = now.getUTCHours();
   if (s.mail.ending) {
-    await each({ access_until: { $gt: iso, $lte: plus(24) } }, (u) => queueMail(`ending:${u.id}:${u.access_until!.slice(0, 10)}`, { kind: "account", to: u.email, subject: u.plan === "trial" ? "Your free days end tomorrow" : "Your plan ends tomorrow", lines: [`Hi ${u.name}, your access ends on ${lagosDay(Date.parse(u.access_until!))}.`, "Add days now and they start after the ones you have left. Nothing renews by itself."], button: { text: "Add days", url: APP + "/plan" } }));
+    await each({ access_until: { $gt: iso, $lte: plus(24) } }, (u) => queueMail(`ending:${u.id}:${u.access_until!.slice(0, 10)}`, { kind: "account", to: u.email, subject: u.plan === "trial" ? "Your free days end tomorrow" : "Your plan ends tomorrow", lines: [`Hi ${u.name}, your access ends on ${dayOf(Date.parse(u.access_until!))}.`, "Add days now and they start after the ones you have left. Nothing renews by itself."], button: { text: "Add days", url: APP + "/plan" } }));
     await each({ access_until: { $gt: plus(-24), $lte: iso } }, (u) => queueMail(`ended:${u.id}:${u.access_until!.slice(0, 10)}`, { kind: "account", to: u.email, subject: "Your access has ended", lines: [`Hi ${u.name}, your days are used up. You still get one free pick every day, and your bets and record stay saved.`], button: { text: "See plans", url: APP + "/plan" } }));
   }
   if (s.mail.picks && hour >= 8 && hour < 18 && (await getKv("mail_picks_day", "")) !== day) {
@@ -78,7 +79,7 @@ export async function makeMails(now = new Date()): Promise<void> {
     const r = await record(7);
     if (r.daily.n >= 5) await each({ "notify.mail_week": { $ne: false }, last_seen: { $gt: plus(-24 * 30) } }, async (u) => {
       const mine = await bets.find({ user_id: u.id, status: { $in: ["won", "lost"] }, kickoff: { $gt: plus(-24 * 7) } }).toArray(), profit = mine.reduce((a, b) => a + (b["status"] === "won" ? b["stake"] * (b["odds"] - 1) : -b["stake"]), 0);
-      await queueMail(`week:${day}:${u.id}`, { kind: "week", user: u.id, to: u.email, subject: `Last week: ${r.daily.won} of ${r.daily.n} picks landed`, lines: [`${r.daily.won} of ${r.daily.n} daily picks landed, ${pct(r.daily.hit!)}. We expected ${pct(r.daily.claimed!)}.`, ...(mine.length ? [`Your own bets: ${mine.length} settled, ${profit < 0 ? "down" : "up"} ₦${Math.abs(Math.round(profit)).toLocaleString("en-NG")}.`] : [])], button: { text: "See every result", url: env.SITE_URL + "/record" } });
+      await queueMail(`week:${day}:${u.id}`, { kind: "week", user: u.id, to: u.email, subject: `Last week: ${r.daily.won} of ${r.daily.n} picks landed`, lines: [`${r.daily.won} of ${r.daily.n} daily picks landed, ${pct(r.daily.hit!)}. We expected ${pct(r.daily.claimed!)}.`, ...(mine.length ? [`Your own bets: ${mine.length} settled, ${profit < 0 ? "down" : "up"} ${sign(u.country ?? "")}${Math.abs(Math.round(profit)).toLocaleString("en-US")}.`] : [])], button: { text: "See every result", url: env.SITE_URL + "/record" } });
     });
   }
 }

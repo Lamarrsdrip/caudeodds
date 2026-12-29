@@ -40,11 +40,11 @@ export async function emailReady(): Promise<boolean> { return !!(await getSettin
 export async function sendEmail(to: string, subject: string, lines: string[], button?: { text: string; url: string }, stop?: string): Promise<boolean> {
   const s = await getSettings(), pass = await getSecret("smtp_password");
   if (!s.smtp_email || !pass) return false;
-  const html = `<div style="background:#f3f4f6;padding:28px 12px;font-family:Arial,sans-serif;color:#0c1a33"><div style="max-width:480px;margin:auto;background:#fff;border-radius:14px;overflow:hidden">
-<div style="background:#0c1a33;padding:18px 24px;font:400 21px Georgia,serif;color:#f2e8d5">Claude<span style="color:#dcae4a">Odds</span></div><div style="padding:24px">
+  const html = `<div style="background:#e6f5ec;padding:28px 12px;font-family:Arial,sans-serif;color:#0b2a22"><div style="max-width:480px;margin:auto;background:#fff;border-radius:24px;overflow:hidden">
+<div style="padding:22px 24px 0"><img src="${env.SITE_URL}/mark.png" width="38" height="38" alt="" style="vertical-align:middle"> <b style="font-size:20px;vertical-align:middle;margin-left:6px">ClaudeOdds</b></div><div style="padding:24px">
 ${lines.map((l) => `<p style="font-size:15px;line-height:1.55;margin:0 0 14px">${esc(l)}</p>`).join("")}
-${button ? `<a href="${esc(button.url)}" style="display:inline-block;background:#0c1a33;color:#fff;text-decoration:none;padding:12px 20px;border-radius:9px;font-size:15px">${esc(button.text)}</a>` : ""}
-</div><div style="padding:14px 24px;border-top:1px solid #e3e6eb;font-size:12px;color:#5d6879">18+. No pick is certain.${stop ? ` <a href="${esc(stop)}" style="color:#5d6879">Stop these emails</a>` : ""}</div></div></div>`;
+${button ? `<a href="${esc(button.url)}" style="display:inline-block;background:#0a3b2e;color:#fff;text-decoration:none;padding:12px 20px;border-radius:99px;font-size:15px">${esc(button.text)}</a>` : ""}
+</div><div style="padding:14px 24px;border-top:1px solid #e3e6eb;font-size:12px;color:#4d675f">18+. No pick is certain.${stop ? ` <a href="${esc(stop)}" style="color:#4d675f">Stop these emails</a>` : ""}</div></div></div>`;
   const t = nodemailer.createTransport({ host: s.smtp_host, port: 465, secure: true, auth: { user: s.smtp_email, pass }, connectionTimeout: 10_000 });
   await t.sendMail({ from: `ClaudeOdds <${s.smtp_email}>`, to, subject, html, text: lines.join("\n\n") + (button ? "\n\n" + button.url : "") + (stop ? "\n\nStop these emails: " + stop : ""), ...(stop ? { headers: { "List-Unsubscribe": `<${stop}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" } } : {}) });
   return true;

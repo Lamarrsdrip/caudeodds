@@ -1,5 +1,6 @@
 import "./style.css";
 import "./feel.js";
+import { float } from "./pop.js";
 const $ = (s, el = document) => [...el.querySelectorAll(s)];
 // Kick-off times in the reader's own clock.
 for (const t of $("time[data-t=hour]")) t.textContent = new Date(t.dateTime).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
@@ -49,3 +50,8 @@ for (const b of $("[data-unsub]")) b.onclick = async () => {
   note.hidden = false; note.textContent = r?.ok ? "Done. You will not get them again." : "That link did not work. You can also turn emails off under Me in the app.";
   if (r?.ok) b.remove();
 };
+for (const b of $(".bubs")) (document.fonts?.ready ?? Promise.resolve()).then(() => float(b));
+// The hundred bubbles blow up once, when you reach them.
+for (const h of $(".hundred")) { h.classList.add("wait"); new IntersectionObserver(([e], o) => { if (e.isIntersecting) { h.classList.replace("wait", "go"); o.disconnect(); } }, { threshold: .25 }).observe(h); }
+// Prices are printed in dollars and switched to the visitor's own currency here, so pages can still be cached for everyone.
+if ($("[data-price]").length) fetch("/api/config", { headers: { "x-tz": Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC" } }).then((r) => r.json()).then((c) => { if (c.plans?.[0]?.price) for (const x of $("[data-price]")) x.textContent = c.plans[0].price; }, () => undefined);

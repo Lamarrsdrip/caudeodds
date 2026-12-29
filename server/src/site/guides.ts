@@ -11,16 +11,16 @@ export const GUIDES: Guide[] = [
   { slug: "how-to-read-betting-odds", title: "How to read betting odds (and find the bookmaker's cut)", h1: "How to read betting odds", updated: U,
     description: "Turn any decimal odds into a real chance in one step, and see how much the bookmaker keeps on every bet.",
     body: () => `<p class="lead">Divide 100 by the odds. That is the chance the price needs to break even. Odds of 2.50 need 40%, because 100 ÷ 2.50 = 40.</p>
-<p>Decimal odds tell you what comes back for each ₦1 or $1 you stake, with your stake included. A ₦1,000 bet at 1.80 returns ₦1,800: your ₦1,000 plus ₦800 profit.</p>
-<div class="scroll card"><table><tr><th>Odds</th><th>Chance needed</th><th>₦1,000 returns</th></tr>${[1.2, 1.5, 1.8, 2, 2.5, 4, 10].map((o) => `<tr><td>${o.toFixed(2)}</td><td>${(100 / o).toFixed(1)}%</td><td>₦${nice(Math.round(o * 1000))}</td></tr>`).join("")}</table></div>
+<p>Decimal odds tell you what comes back for each $1 you stake, with your stake included. A $10 bet at 1.80 returns $18: your $10 plus $8 profit.</p>
+<div class="scroll card"><table><tr><th>Odds</th><th>Chance needed</th><th>$10 returns</th></tr>${[1.2, 1.5, 1.8, 2, 2.5, 4, 10].map((o) => `<tr><td>${o.toFixed(2)}</td><td>${(100 / o).toFixed(1)}%</td><td>$${(o * 10).toFixed(o * 10 % 1 ? 2 : 0)}</td></tr>`).join("")}</table></div>
 <h2>Where the bookmaker's cut hides</h2><p>Add up the chances for every result of one game. Take home 2.10, draw 3.40, away 3.60. They need 47.6%, 29.4% and 27.8%, which makes 104.8%. A real game only has 100% to share, so the extra 4.8% is the bookmaker's cut.</p>
 <p>The lower that total, the better the price for you. Our free <a href="/tools/odds-checker">odds checker</a> does the sum and shows the fair chance of each result.</p>
 <h2>Why this matters</h2><p>If you think a team wins 50% of the time, odds of 1.80 are a bad bet even when you are right about the team, because 1.80 needs 55.6%. A good pick at a bad price still loses money over time.</p>`,
-    faq: [["What does odds of 2.00 mean?", "The bet needs to win half the time to break even. A winning ₦1,000 stake returns ₦2,000 in total."], ["Do lower odds mean a safer bet?", "They mean a more likely result, not a better bet. A 1.10 price needs to land 91% of the time just to break even."]] },
+    faq: [["What does odds of 2.00 mean?", "The bet needs to win half the time to break even. A winning $10 stake returns $20 in total."], ["Do lower odds mean a safer bet?", "They mean a more likely result, not a better bet. A 1.10 price needs to land 91% of the time just to break even."]] },
   { slug: "what-is-a-value-bet", title: "What is a value bet? A simple explanation with numbers", h1: "What is a value bet?", updated: U,
     description: "A value bet pays more than the risk deserves. Learn the one-line test, with an honest look at how small the gain really is.",
     body: () => `<p class="lead">A value bet is one where the odds are higher than the real chance deserves. Multiply the chance by the odds: above 1.00 is value, below 1.00 is not.</p>
-<p>Say a team really wins 50% of the time. Fair odds are 2.00. If a bookmaker offers 2.15, then 0.50 × 2.15 = 1.075, so each ₦1,000 staked is worth about ₦75 on average. At 1.90 the same team gives 0.95, a loss of ₦50 per ₦1,000.</p>
+<p>Say a team really wins 50% of the time. Fair odds are 2.00. If a bookmaker offers 2.15, then 0.50 × 2.15 = 1.075, so each $100 staked is worth about $7.50 on average. At 1.90 the same team gives 0.95, a loss of $5 per $100.</p>
 <h2>Value is not the same as likely</h2><p>A 90% favourite at 1.05 is likely to win and still a bad bet, because 1.05 needs 95.2%. A 30% outsider at 3.80 loses most of the time and is still a good price.</p>
 <h2>How big is the gain, honestly?</h2><p>Small. When we tested our engine on past seasons, value picks at the best price on the market returned about 2.6% over 5,406 bets, give or take 1.9%. That is far better than betting everything, and nowhere near the 50% a month some pages promise.</p>
 <h2>How to look for it</h2><ul><li>Start from a chance, not from a team you like.</li><li>Compare prices at more than one bookmaker. The best price is often the whole gain.</li><li>Keep the same stake. Value shows over hundreds of bets, not over a weekend.</li></ul>`,
@@ -72,9 +72,9 @@ export const GUIDES: Guide[] = [
     faq: [["What does -110 mean?", "It is the American way to write odds of 1.91."], ["Does overtime count for the spread?", "With most bookmakers, yes. Check the rules of yours."]] },
   { slug: "how-much-to-stake", title: "How much to stake on a bet: a simple rule that protects you", h1: "How much should you stake?", updated: U,
     description: "Set the money aside first, stake 1% to 2% of it each time, and never chase. A simple staking plan with an example.",
-    body: () => `<p class="lead">Set aside money you can lose, then stake 1% to 2% of it on each bet. With ₦50,000, that is ₦500 to ₦1,000 a time.</p>
+    body: () => `<p class="lead">Set aside money you can lose, then stake 1% to 2% of it on each bet. With $500, that is $5 to $10 a time.</p>
 <h2>Why so little?</h2><p>Losing runs are normal. Picks that land 60% of the time will still lose five in a row now and then if you make a few hundred of them. At 1% a bet that run costs 5% of your money. At 20% a bet it takes two thirds.</p>
-<h2>Do not chase</h2><p>Doubling the stake after a loss feels logical and ends badly. Starting from ₦1,000, seven losses in a row means the next bet is ₦128,000 to win back ₦1,000.</p>
+<h2>Do not chase</h2><p>Doubling the stake after a loss feels logical and ends badly. Starting from $10, seven losses in a row means the next bet is $1,280 to win back $10.</p>
 <h2>A plan you can keep</h2><ul><li>Decide the monthly amount before the month starts.</li><li>Use the same stake every time.</li><li>Write down every bet, wins and losses.</li><li>When the month's money is gone, stop.</li></ul><p>In the app, My bets keeps the record and warns you at your limit. If betting stops being fun, read <a href="/safe">play safe</a>.</p>`,
     faq: [["Should I stake more on bankers?", "No. Very likely picks pay very little, so one loss wipes out several wins."], ["Can I live from betting?", "Almost nobody does. Treat it as paid entertainment, not income."]] },
 ];

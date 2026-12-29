@@ -1,7 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { mustWorker } from "../auth.js";
-import { bets, getKv, lagosDay, matches, nowIso, picks, setKv, slips } from "../db.js";
+import { bets, getKv, dayOf, matches, nowIso, picks, setKv, slips } from "../db.js";
 import { push } from "../notify.js";
 import { announce } from "../site/discover.js";
 import { matchSlug, matchUrl } from "../site/kit.js";
@@ -66,7 +66,7 @@ export async function engineRoutes(app: FastifyInstance) {
     }
     if (b.scores.length) await matches.bulkWrite(b.scores.map(({ id, ...s }) => ({ updateOne: { filter: { id }, update: { $set: s } } })), { ordered: false });
     await Promise.all([setKv("engine_status", b.status), setKv("engine_seen", now), matches.deleteMany({ kickoff: { $lt: new Date(Date.now() - 400 * 86_400_000).toISOString() } }), matches.deleteMany({ kickoff: { $lt: new Date(Date.now() - 3 * 86_400_000).toISOString() }, state: { $ne: "final" } })]);
-    const today = lagosDay();
+    const today = dayOf();
     if (fresh && new Date().getUTCHours() >= 6 && (await getKv("picks_push", "")) !== today) {
       const n = await picks.countDocuments({ day: today, kind: "daily", kickoff: { $gt: now } });
       if (n >= 3) { await setKv("picks_push", today); void push("picks", { title: "Today's picks are in", body: `${n} picks are ready, each with its real chance and the lowest odds to accept.`, url: "/app" }).catch(() => undefined); }
