@@ -108,7 +108,7 @@ describe("payments", () => {
     expect((await order("bank", NG)).body.order.id).toBe(o.id); expect((await pay(NG)).order.id).toBe(o.id);
     expect((await sent(o.id, "1")).code).toBe(400); expect((await sent(o.id, "  Ada   Obi ")).body.order.status).toBe("review"); expect((await order("USDT-TRC20")).code).toBe(409);
     const q = (await go("GET", "/api/admin/payments?q=ada", undefined, { cookie: admin })).body; expect(q.waiting).toBe(1); expect(q.payments[0]).toMatchObject({ id: o.id, sender: "Ada Obi" });
-    expect((await D.mails.find({ subject: /₦5,000/ }).toArray()).map((m: any) => m.subject.split(":")[0]).sort()).toEqual(["How to pay", "Payment to check"]);
+    await vi.waitFor(async () => expect((await D.mails.find({ subject: /₦5,000/ }).toArray()).map((m: any) => m.subject.split(":")[0]).sort()).toEqual(["How to pay", "Payment to check"]));
     const before = await until(), both = await Promise.all([approve(o.id), approve(o.id)]);
     expect(both.filter((x) => x.body.credited).length).toBe(1); expect(await days(before)).toBe(30); expect((await mine())!.plan).toBe("paid"); expect((await pay()).history[0]).toMatchObject({ id: o.id, status: "paid" });
     expect((await go("POST", `/api/admin/payments/${o.id}/reject`, {}, { cookie: admin })).code).toBe(409);
@@ -130,7 +130,7 @@ describe("payments", () => {
   it("refuses a wallet address with one wrong letter, and tells the owner when payment details change", async () => {
     const put = (network: string, address: string) => go("PUT", "/api/admin/settings", { wallets: [{ asset: "USDT", network, address }] }, { cookie: admin });
     for (const [n, a] of [["TRC20", T.replace("9y", "9x")], ["TRC20", E], ["ERC20", E.replace("dEaD", "dEad")], ["ERC20", T], ["TRC20", ""]] as const) expect((await put(n, a)).code, a).toBe(400);
-    const n = () => D.mails.countDocuments({ subject: /payment details were changed/ }), before = await n(); expect((await put("TRC20", T)).code).toBe(200); expect(await n()).toBe(before + 1); await put("TRC20", T); expect(await n()).toBe(before + 1);
+    const n = () => D.mails.countDocuments({ subject: /payment details were changed/ }), before = await n(); expect((await put("TRC20", T)).code).toBe(200); await vi.waitFor(async () => expect(await n()).toBe(before + 1)); await put("TRC20", T); await new Promise((r) => setTimeout(r, 200)); expect(await n()).toBe(before + 1);
   });
   it("keeps orders private, and lets a buyer pick another way", async () => {
     const o = (await order("USDT-TRC20")).body.order; expect((await go("POST", `/api/pay/order/${o.id}/sent`, { proof: h("f") })).code).toBe(401); expect((await sent("CO-XXXXXXXX", h("f"))).code).toBe(404);
@@ -278,6 +278,14 @@ describe("betting links and the phone app", () => {
     const t = (await go("POST", "/api/auth/login", b, { "x-client": "app" })).body.token, h = { authorization: "Bearer " + t };
     expect((await go("GET", "/api/me", undefined, h)).body.user.email).toBe(b.email); expect((await go("GET", "/api/admin/overview", undefined, h)).code).toBe(401);
     expect((await go("POST", "/api/device", { token: "ExponentPushToken[abcdefghijklmnop]", platform: "ios" }, h)).code).toBe(200);
+  });
+});
+
+describe("a database on your own VPS", () => {
+  it("reads its certificate as text, with written-out line breaks, or in base64, and refuses anything else", () => {
+    const c = "-----BEGIN CERTIFICATE-----\nMIIB\nAAAA\n-----END CERTIFICATE-----\n";
+    for (const v of [c, c.trim(), c.replace(/\n/g, "\\n"), Buffer.from(c).toString("base64")]) expect(D.pem(v)).toBe(c);
+    for (const v of ["hello", Buffer.from("-----BEGIN PRIVATE KEY-----").toString("base64")]) expect(() => D.pem(v)).toThrow("not a certificate");
   });
 });
 

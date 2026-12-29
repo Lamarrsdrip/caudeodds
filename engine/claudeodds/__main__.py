@@ -2,9 +2,15 @@
 import json
 import logging
 import logging.handlers
+import os
 import sys
 
-from .engine import DATA, Engine
+# Learning uses every core if nobody stops it. This engine often shares a VPS with trading
+# terminals, so it takes half at most. Must be set before numpy and scikit-learn load.
+for k in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
+    os.environ.setdefault(k, str(max(1, (os.cpu_count() or 2) // 2)))
+
+from .engine import DATA, Engine  # noqa: E402
 
 
 def main():

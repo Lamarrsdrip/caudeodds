@@ -12,10 +12,7 @@ No paid sports API is used. Results and prices come from football-data.co.uk, fi
 
 ## Put it live
 
-1. **Database**: make a new MongoDB database. Do not reuse the XauCloud one.
-2. **Hostinger**: point a Node.js site at this repo. Build `npm run build`, start `npm start`. Add the values from `server/.env.example`.
-3. **Admin**: open `/admin`, sign in, then set the prices, your bank account and your wallet addresses under Settings.
-4. **VPS**: in Admin > Engine make a key. Copy the `engine` folder to the VPS, run `install-worker.ps1` (Windows) or `install-worker.sh` (Linux), paste the site address and key.
+Follow [LAUNCH.md](LAUNCH.md): database on your VPS, website on Hostinger, engine on the same VPS, then your prices, bank account and wallets in the admin.
 
 After changing anything in `web/`, run `npm run web` and commit `server/public`, or the live site keeps the old screens.
 
