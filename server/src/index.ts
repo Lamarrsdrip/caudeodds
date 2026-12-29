@@ -4,11 +4,15 @@ import { fileURLToPath } from "node:url";
 import compress from "@fastify/compress";
 import cookie from "@fastify/cookie";
 import statics from "@fastify/static";
-import Fastify from "fastify";
+import Fastify, { type FastifyReply } from "fastify";
 import { ZodError } from "zod";
 import { adminRoutes } from "./routes/admin.js";
 import { engineRoutes } from "./routes/engine.js";
+import { siteRoutes } from "./routes/site.js";
 import { userRoutes } from "./routes/user.js";
+import { render } from "./site/kit.js";
+import { missing } from "./site/pages.js";
+import { startJobs } from "./site/discover.js";
 import { hash, HttpError } from "./auth.js";
 import { connect, nowIso, users } from "./db.js";
 import { env } from "./env.js";
@@ -38,11 +42,19 @@ export async function build() {
   await app.register(userRoutes);
   await app.register(engineRoutes);
   await app.register(adminRoutes);
+  await app.register(siteRoutes);
   const root = fileURLToPath(new URL("../public", import.meta.url));
-  if (existsSync(root)) {
-    await app.register(statics, { root, setHeaders: (res, path) => { res.header("cache-control", /[\\/]assets[\\/]/.test(path) ? "public, max-age=31536000, immutable" : "no-cache"); } });
-    app.setNotFoundHandler((req, reply) => (req.method === "GET" && !req.url.startsWith("/api") && !/\.\w{2,5}($|\?)/.test(req.url) ? reply.sendFile("index.html") : reply.code(404).send({ error: "Not found" })));
-  }
+  if (existsSync(root)) await app.register(statics, { root, index: false, setHeaders: (res, path) => { res.header("cache-control", /[\\/]assets[\\/]/.test(path) ? "public, max-age=31536000, immutable" : "public, max-age=3600"); } });
+  // Only the signed-in screens use the app shell. Everything else that is unknown is a real 404.
+  const shell = (_r: unknown, reply: FastifyReply) => reply.header("x-robots-tag", "noindex").header("cache-control", "no-cache").sendFile("index.html", { cacheControl: false });
+  if (existsSync(root + "/index.html")) for (const u of ["/app", "/app/*", "/admin", "/admin/*", "/join", "/login"]) app.get(u, shell);
+  app.setNotFoundHandler(async (req, reply) => {
+    if (req.method !== "GET" || req.url.startsWith("/api") || /\.\w{2,5}($|\?)/.test(req.url)) return reply.code(404).send({ error: "Not found" });
+    const path = req.url.split("?")[0]!;
+    // Leading slashes are squeezed to one so this can never send someone to another site.
+    if (path.length > 1 && path.endsWith("/")) return reply.redirect("/" + path.replace(/^[\/\\]+|[\/\\]+$/g, ""), 301);
+    return reply.code(404).type("text/html; charset=utf-8").send(await render(missing()));
+  });
   return app;
 }
 
@@ -58,6 +70,7 @@ if (process.env["VITEST"] !== "true") {
   await connect();
   await seedAdmin();
   const app = await build();
+  startJobs();
   await app.listen({ port: env.PORT, host: "0.0.0.0" });
   console.log("ClaudeOdds is running on port " + env.PORT);
 }

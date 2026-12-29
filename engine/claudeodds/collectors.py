@@ -111,7 +111,9 @@ def update_football_history(st: Store, seasons: int = 2) -> dict:
                 d = parse_main(text) if kind == "main" else parse_extra(text, code)
                 d = d.dropna(subset=["hg", "ag"])
                 if kind != "main":
-                    d = d[d.date >= pd.Timestamp(now.date()) - pd.Timedelta(days=500 * seasons)]
+                    # The file holds every season, so carry on from the last game we have.
+                    last = st.db.execute("SELECT max(date) FROM foot WHERE league=? AND src<>'espn'", (code,)).fetchone()[0]
+                    d = d[d.date >= pd.Timestamp(last or "2012-01-01") - pd.Timedelta(days=30)]
                 stats["rows"] += st.add_football(d, "fd")
             except Exception as e:  # one broken file must never stop the rest
                 stats["failed"].append(code)

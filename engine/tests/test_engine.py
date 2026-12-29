@@ -18,6 +18,14 @@ def test_devig_and_grid():
     assert abs(g.sum() - 1) < 1e-9
 
 
+def test_score_map_is_fitted_to_the_final_chances():
+    lean, over = np.array([.85, -.40, 0.0, .20]), np.array([.80, .55, .45, .30])
+    lh, la = fb.fit_goals(np.array([1.0, 2.0, 1.4, 1.3]), np.array([2.2, .8, 1.2, 1.1]), -.04, lean, over)
+    g = fb.score_grid(lh, la, -.04)
+    side = lambda m: g[:, fb._MASK[m]].sum(axis=1)
+    assert np.abs(side("1") - side("2") - lean).max() < .01 and np.abs(side("O25") - over).max() < .01
+
+
 @pytest.mark.parametrize("market,score,res", [("1", (2, 1), "won"), ("X2", (2, 1), "lost"), ("U35", (2, 1), "won"), ("O25", (1, 1), "lost"), ("BTTS", (1, 1), "won"), ("NOBTTS", (3, 0), "won"),
                                                ("HH:-5.5", (110, 100), "won"), ("HA:5.5", (110, 100), "lost"), ("O:209.5", (110, 100), "won"), ("U:210", (110, 100), "void"), ("A", (90, 99), "won")])
 def test_settle(market, score, res):
@@ -85,6 +93,9 @@ def test_full_day(engine):
         if c["sport"] == "football":
             p = c["probs"]
             assert abs(p["1"] + p["X"] + p["2"] - 1) < .001 and p["O15"] >= p["O25"] >= p["O35"] and c["priced"]
+            g = np.array(c["grid"]) / 1000  # the score map must lean the same way as the chances
+            lean = np.tril(g, -1).sum() - np.triu(g, 1).sum()
+            assert abs(p["1"] - p["2"]) < .03 or lean * (p["1"] - p["2"]) > 0
     picks = [json.loads(r[0]) for r in e.st.db.execute("SELECT body FROM picks")]
     daily = [p for p in picks if p["kind"] == "daily"]
     assert daily and all(p["p"] >= pk.STRONG for p in daily)

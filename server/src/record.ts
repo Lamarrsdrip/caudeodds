@@ -23,6 +23,10 @@ export async function record(days = 3650) {
   };
 }
 export async function backtest() { return ((await getKv<Record<string, unknown>>("engine_status", {}))["backtest"] as object) ?? null; }
+/** One real pick a day is free for everyone: the first one published. */
+export async function freePick(day: string) {
+  return (await picks.find({ day, kind: "daily" }, { projection: { _id: 0, received_at: 0 } }).sort({ published_at: 1, id: 1 }).limit(1).toArray())[0] ?? null;
+}
 export const publicPick = { _id: 0, received_at: 0 };
 export async function findMatches(text: string, max = 4) {
   const clean = (s: string) => s.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase();

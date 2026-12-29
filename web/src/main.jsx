@@ -5,7 +5,6 @@ import { BrowserRouter, Link, Navigate, NavLink, Outlet, Route, Routes, useLocat
 import { Auth, Me, Plan } from "./account.jsx";
 import { api, Brand, Ctx, daysLeft, Spin, useApp } from "./lib.jsx";
 import { Ask, Bets, Match, Matches, Picks, Record } from "./pages.jsx";
-import { Landing, Page, Safe, Terms } from "./public.jsx";
 import "./style.css";
 
 const Admin = lazy(() => import("./admin.jsx"));
@@ -37,9 +36,9 @@ function App() {
   const ctx = useMemo(() => ({ user, setUser, config, toast, refresh, reloadConfig }), [user, config, toast, refresh, reloadConfig]);
   if (user === undefined) return <Spin />;
   return <Ctx.Provider value={ctx}><BrowserRouter><Scroll /><Suspense fallback={<Spin />}><Routes>
-    <Route path="/" element={<Landing />} /><Route path="/join" element={<Auth mode="join" />} /><Route path="/login" element={<Auth mode="login" />} /><Route path="/safe" element={<Safe />} /><Route path="/terms" element={<Terms />} /><Route path="/record" element={<Page><Record /></Page>} />
+    <Route path="/join" element={<Auth mode="join" />} /><Route path="/login" element={<Auth mode="login" />} />
     <Route path="/app" element={<Shell />}><Route index element={<Picks />} /><Route path="matches" element={<Matches />} /><Route path="record" element={<Record />} /><Route element={<Member />}><Route path="match/:id" element={<Match />} /><Route path="ask" element={<Ask />} /><Route path="me" element={<Me />} /><Route path="plan" element={<Plan />} /><Route path="bets" element={<Bets />} /></Route></Route>
-    <Route path="/admin/*" element={<Admin />} /><Route path="*" element={<Navigate to="/" replace />} /></Routes></Suspense></BrowserRouter>{msg && <div className="toast" role="status">{msg}</div>}</Ctx.Provider>;
+    <Route path="/admin/*" element={<Admin />} /><Route path="*" element={<Navigate to="/app" replace />} /></Routes></Suspense></BrowserRouter>{msg && <div className="toast" role="status">{msg}</div>}</Ctx.Provider>;
 }
 if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("/sw.js");
 createRoot(document.getElementById("root")).render(<Catch><App /></Catch>);

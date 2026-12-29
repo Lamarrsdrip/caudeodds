@@ -137,7 +137,10 @@ def _form(rec):
 def football_reasons(home, away, f: dict, p: dict, rec_h, rec_a, market_used: bool) -> list[str]:
     out = []
     gap = f["elo_d"]
-    if abs(gap) > 90:
+    if market_used and gap * (p["1"] - p["2"]) < 0 and abs(p["1"] - p["2"]) > .12 and abs(gap) > 35:
+        s, w = (home, away) if gap > 0 else (away, home)
+        out.append(f"On past results {s} look stronger, but bookmaker prices lean to {w}. That often means team news.")
+    elif abs(gap) > 90:
         s, w = (home, away) if gap > 0 else (away, home)
         out.append(f"{s} rate clearly stronger than {w} once home ground is counted.")
     elif abs(gap) < 35:

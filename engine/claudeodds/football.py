@@ -218,6 +218,27 @@ def _logit(p):
     return np.log(p / (1 - p))
 
 
+def fit_goals(lh, la, rho, lean, over):
+    """Nudge the expected goals until the score map agrees with the final chances.
+
+    The final chances also know the bookmaker price, so without this the map
+    could show one side stronger while the pick says the other.
+    """
+    x = np.log(np.column_stack([lh, la]))
+    def gap(v):
+        g = score_grid(np.exp(v[:, 0]), np.exp(v[:, 1]), rho)
+        s = lambda m: g[:, _MASK[m]].sum(axis=1)
+        return np.column_stack([s("1") - s("2") - lean, s("O25") - over])
+    for _ in range(12):
+        e, h = gap(x), .01
+        J = np.stack([(gap(x + np.array(d) * h) - e) / h for d in ((1, 0), (0, 1))], axis=2)
+        det = J[:, 0, 0] * J[:, 1, 1] - J[:, 0, 1] * J[:, 1, 0]
+        det = np.where(np.abs(det) < 1e-4, 1e-4, det)
+        dx = np.column_stack([J[:, 1, 1] * e[:, 0] - J[:, 0, 1] * e[:, 1], J[:, 0, 0] * e[:, 1] - J[:, 1, 0] * e[:, 0]]) / det[:, None]
+        x = np.clip(x - np.clip(dx, -.4, .4), math.log(.12), math.log(6))
+    return np.exp(x[:, 0]), np.exp(x[:, 1])
+
+
 class FootballModel:
     """Trained brain. `use_odds` rows get the market-aware blend, others stats only."""
 
@@ -315,14 +336,18 @@ class FootballModel:
             used = ok3
         o15 = np.maximum(b["O15"], b["O25"] + .02)
         o35 = np.minimum(b["O35"], b["O25"] - .02)
+        lh, la = fit_goals(raw["_lh"], raw["_la"], self.rho, p3[:, 0] - p3[:, 2], b["O25"])
+        grid = score_grid(lh, la, self.rho)
         out = {
             "1": p3[:, 0], "X": p3[:, 1], "2": p3[:, 2], "1X": p3[:, 0] + p3[:, 1], "X2": p3[:, 1] + p3[:, 2],
             "12": p3[:, 0] + p3[:, 2], "O15": o15, "U15": 1 - o15, "O25": b["O25"], "U25": 1 - b["O25"],
             "O35": o35, "U35": 1 - o35, "BTTS": b["BTTS"], "NOBTTS": 1 - b["BTTS"],
-            "xg_h": raw["_lh"], "xg_a": raw["_la"], "market_used": used,
+            "xg_h": lh, "xg_a": la, "market_used": used,
         }
         res = pd.DataFrame(out, index=X.index)
-        flat = raw["_grid"].reshape(n, -1)
+        flat = grid.reshape(n, -1)
         top = np.argsort(-flat, axis=1)[:, :3]
         res["scores"] = [[[int(t // (MAXG + 1)), int(t % (MAXG + 1)), round(float(flat[i, t]), 3)] for t in top[i]] for i in range(n)]
+        # 0-0 to 5-5 as whole numbers per 1000, for the score map in the app.
+        res["grid"] = [[[int(round(v * 1000)) for v in row[:6]] for row in g[:6]] for g in grid]
         return res

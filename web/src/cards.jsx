@@ -1,7 +1,8 @@
 import { ChevronDown, Lock, Plus } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { api, Bar, clock, Crest, pct, Sheet, useApp, useJob } from "./lib.jsx";
+import { Duo, ScoreMap } from "./art.jsx";
+import { api, Bar, clock, pct, Sheet, useApp, useJob } from "./lib.jsx";
 
 export const Status = ({ s, live }) => s === "won" ? <span className="tag won">Won</span> : s === "lost" ? <span className="tag lost">Lost</span> : s === "void" ? <span className="tag">Void</span>
   : live?.state === "live" ? <span className="tag on">{live.hs}–{live.as} · {live.clock}</span> : null;
@@ -17,12 +18,11 @@ export function PickCard({ p, track = true }) {
   return <article className="pick">
     <button className="body" aria-expanded={open} onClick={() => setOpen(!open)}>
       <div className="row between small"><span className="soft cut">{p.league_name} · {clock(p.kickoff)}</span><span className="row" style={{ gap: 6 }}>{p.free && <span className="tag on">Free today</span>}{p.status === "open" && !value && <span className={"tag " + p.tier}>{TIER[p.tier]}</span>}<Status s={p.status} live={p.live} /></span></div>
-      <div className="row small" style={{ gap: 7 }}><Crest src={p.logo_h} name={p.home} /><span className="cut">{p.home}</span><span className="soft">{p.score ? <b className="num" style={{ color: "var(--ink)" }}>{p.score.join("–")}</b> : "v"}</span><Crest src={p.logo_a} name={p.away} /><span className="cut">{p.away}</span></div>
-      <div className="row between"><h3 className="grow">{p.label}</h3><span className="num big">{pct(p.p)}</span></div>
+      <div className="pickrow"><Duo p={p} /><div className="grow"><h3>{p.label}</h3><div className="small soft cut">{p.home} {p.score ? <b className="num" style={{ color: "var(--ink)" }}>{p.score.join("–")}</b> : "v"} {p.away}</div></div><span className="big">{pct(p.p)}</span></div>
       <Bar p={p.p} price={p.price_known ? price : null} sport={p.sport} />
       <div className="row between small"><Price o={p} value={value} /><ChevronDown size={17} className="soft" style={{ transform: open ? "rotate(180deg)" : "" }} aria-hidden="true" /></div>
     </button>
-    {open && <div className="stack tight small"><ul>{p.reasons?.map((r) => <li key={r}>{r}</li>)}</ul>
+    {open && <div className="stack tight small">{p.live?.grid && <ScoreMap grid={p.live.grid} home={p.home} away={p.away} />}<ul>{p.reasons?.map((r) => <li key={r}>{r}</li>)}</ul>
       <div className="row"><Link className="btn line mini" to={"/app/match/" + encodeURIComponent(p.match_id)}>All chances</Link>{track && !started && <button className="btn line mini" onClick={() => setBet(true)}><Plus size={15} />Add to my bets</button>}</div></div>}
     {bet && <BetSheet item={{ id: p.id, title: `${p.home} v ${p.away}`, label: p.label, p: p.p, price: p.price_known ? price : null }} onClose={() => setBet(false)} />}
   </article>;

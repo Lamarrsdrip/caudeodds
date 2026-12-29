@@ -26,6 +26,18 @@ After changing anything in `web/`, run `npm run web` and commit `server/public`,
 - Publishes up to 15 daily picks, separate value picks, and a Safe and a Balanced slip. Published picks are locked; the server refuses late or changed ones.
 - Learns again every week. A new brain is used only if it passes a test on recent games. A market that keeps landing less than promised is benched by itself.
 
+## Search and AI
+
+Public pages are plain HTML written by the server (`server/src/site`), so Google and AI readers see everything without running any script.
+
+- Pages: home, predictions today and tomorrow, one per league, one per game, 4 goal markets, league stats, 9 guides, 2 free tools, record.
+- For machines: `/sitemap.xml`, `/robots.txt`, `/llms.txt`, any page address plus `.md`, JSON under `/api/public/`, and a read-only MCP connector at `/mcp`.
+- New games are sent to Bing and others by IndexNow every hour. Google finds them through the sitemap.
+- Admin > Search and AI shows visits, which AI and search engines read the site, and holds the Google and Bing codes.
+- Locked picks never appear in any of these. The owner can also hide the win, draw and lose chances under Settings > Free preview.
+
+After launch: add the site to Google Search Console and Bing Webmaster Tools, paste both tags in the admin, and submit the sitemap.
+
 ## Test it
 
 ```

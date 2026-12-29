@@ -18,6 +18,7 @@ import requests
 
 from . import __version__, basketball as bb, collectors as col, football as fb, picks as pk
 from .leagues import BASKETBALL, FOOTBALL
+from .stats import league_stats
 from .store import Store
 
 log = logging.getLogger("claudeodds")
@@ -113,6 +114,7 @@ class Engine:
             report[lg] = {"ok": ok, "winner_hit": round(hit, 4), "tested_on": int(len(t)), "games": int(len(h))}
             if ok:
                 self._save(lg, bb.BasketballModel().fit(X, h))
+        self.st.set("league_stats", league_stats(d[d.date >= d.date.max() - pd.Timedelta(days=1500)], {lg: self._hoops(lg) for lg in BASKETBALL}))
         self.st.set("training", {"at": now().isoformat(), "report": report})
         return report
 
@@ -229,7 +231,7 @@ class Engine:
                     th, ta = r.team(f["league"], f["th"]), r.team(f["league"], f["ta"])
                     corners = r.corners(f["league"], f["th"], f["ta"])
                     cards.append(self._card(f, pk.football_options(p, f["odds"]), muted, {
-                        "probs": {k: round(float(p[k]), 4) for k in fb.MARKETS}, "exp": [round(p["xg_h"], 2), round(p["xg_a"], 2)], "scores": p["scores"],
+                        "probs": {k: round(float(p[k]), 4) for k in fb.MARKETS}, "exp": [round(p["xg_h"], 2), round(p["xg_a"], 2)], "scores": p["scores"], "grid": p["grid"],
                         "corners": round(corners, 1) if corners else None, "form": [th.recent[-5:], ta.recent[-5:]], "rating": [round(th.elo), round(ta.elo)],
                         "reasons": pk.football_reasons(f["home"], f["away"], x, p, th.recent, ta.recent, bool(p["market_used"])), "priced": bool(p["market_used"])}))
         for lg in BASKETBALL:
@@ -387,7 +389,7 @@ class Engine:
         bt = next((p for p in (DATA / "backtest.json", SEED / "backtest.json") if p.exists()), None)
         return {"version": __version__, "at": now().isoformat(), "sources": self.st.get("sources", {}), "training": self.st.get("training"), "review": self.st.get("review", []),
                 "learned": {"football": n("SELECT count(*) FROM foot"), "basketball": n("SELECT count(*) FROM hoop")},
-                "last_error": self.st.get("last_error"), "backtest": json.loads(bt.read_text()) if bt else None}
+                "last_error": self.st.get("last_error"), "league_stats": self.st.get("league_stats"), "backtest": json.loads(bt.read_text()) if bt else None}
 
     # -------------------------------------------------------------------- loop
     def cycle(self, full=True):

@@ -3,6 +3,8 @@ import { z } from "zod";
 import { mustWorker } from "../auth.js";
 import { bets, getKv, lagosDay, matches, nowIso, picks, setKv, slips } from "../db.js";
 import { push } from "../notify.js";
+import { announce } from "../site/discover.js";
+import { matchSlug, matchUrl } from "../site/kit.js";
 
 const chance = z.number().gt(0).lt(1), iso = z.string().refine((s) => !Number.isNaN(Date.parse(s))).transform((s) => new Date(s).toISOString());
 const logo = z.string().url().startsWith("https://a.espncdn.com/").nullish().catch(null);
@@ -22,7 +24,9 @@ export async function engineRoutes(app: FastifyInstance) {
   app.post("/api/engine/matches", { bodyLimit: 12_000_000 }, async (req) => {
     await mustWorker(req);
     const now = nowIso(), rows = z.object({ matches: z.array(match).max(100) }).parse(req.body).matches.filter((m) => m.kickoff > now);
-    if (rows.length) await matches.bulkWrite(rows.map((m) => ({ updateOne: { filter: { id: m.id }, update: { $set: { ...m, updated_at: now }, $setOnInsert: { state: "scheduled" } }, upsert: true } })), { ordered: false });
+    const r = rows.length ? await matches.bulkWrite(rows.map((m) => ({ updateOne: { filter: { id: m.id }, update: { $set: { ...m, updated_at: now }, $setOnInsert: { state: "scheduled", slug: matchSlug(m) } }, upsert: true } })), { ordered: false }) : null;
+    // Search engines only hear about games they have not seen yet.
+    announce(Object.keys(r?.upsertedIds ?? {}).map((i) => rows[Number(i)]!).filter((m) => Number(m["rank"] ?? 99) <= 18).map((m) => matchUrl(m)));
     return { saved: rows.length };
   });
   app.post("/api/engine/sync", { bodyLimit: 12_000_000 }, async (req) => {
@@ -54,7 +58,7 @@ export async function engineRoutes(app: FastifyInstance) {
       }
     }
     if (b.scores.length) await matches.bulkWrite(b.scores.map(({ id, ...s }) => ({ updateOne: { filter: { id }, update: { $set: s } } })), { ordered: false });
-    await Promise.all([setKv("engine_status", b.status), setKv("engine_seen", now), matches.deleteMany({ kickoff: { $lt: new Date(Date.now() - 14 * 86_400_000).toISOString() } })]);
+    await Promise.all([setKv("engine_status", b.status), setKv("engine_seen", now), matches.deleteMany({ kickoff: { $lt: new Date(Date.now() - 400 * 86_400_000).toISOString() } }), matches.deleteMany({ kickoff: { $lt: new Date(Date.now() - 3 * 86_400_000).toISOString() }, state: { $ne: "final" } })]);
     const today = lagosDay();
     if (fresh && new Date().getUTCHours() >= 6 && (await getKv("picks_push", "")) !== today) {
       const n = await picks.countDocuments({ day: today, kind: "daily", kickoff: { $gt: now } });

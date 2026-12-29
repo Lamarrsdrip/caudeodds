@@ -3,6 +3,7 @@ import { z } from "zod";
 import { AI_MODELS, call } from "../ai.js";
 import { check, endSession, hash, HttpError, ip, limit, mustAdmin, sha, startSession, token } from "../auth.js";
 import { audit, bets, chats, getKv, lagosDay, log, matches, nowIso, payments, picks, pushSubs, setKv, slips, users } from "../db.js";
+import { sendIndexNow, urls, visitReport } from "../site/discover.js";
 import { push, sendEmail } from "../notify.js";
 import { bachsTest, fulfil } from "../payments.js";
 import { record } from "../record.js";
@@ -147,6 +148,15 @@ export async function adminRoutes(app: FastifyInstance) {
       await log(who(r), "admin.password");
       return { ok: true };
     });
+    a.get("/api/admin/seo", async () => ({ visits: await visitReport(), pages: (await urls()).length, verify: await getKv("seo_verify", {}), indexnow: await getKv("indexnow_last", null) }));
+    a.put("/api/admin/seo", async (r) => {
+      // People paste the whole tag from Google or Bing, so take the code out of it.
+      const code = z.string().trim().max(400).transform((s) => /content="([^"]+)"/.exec(s)?.[1] ?? s).pipe(z.string().regex(/^[\w-]{0,120}$/, "That does not look like a verification code"));
+      await setKv("seo_verify", z.object({ google: code, bing: code }).parse(r.body));
+      await log(who(r), "seo");
+      return { ok: true };
+    });
+    a.post("/api/admin/seo/announce", async () => { limit("indexnow", 4, 3600); return sendIndexNow(true); });
     a.get("/api/admin/activity", async () => ({ activity: await audit.find({}, { projection: { _id: 0 } }).sort({ at: -1 }).limit(80).toArray(), bets: await bets.countDocuments() }));
   });
 }

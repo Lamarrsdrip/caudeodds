@@ -17,6 +17,7 @@ export const settingsSchema = z.object({
   chat_limit_paid: z.number().int().min(0).max(1000).default(60),
   smtp_email: z.string().max(200).default(""),
   smtp_host: z.string().max(200).default("smtp.gmail.com"),
+  public_chances: z.boolean().default(true),
   support: z.string().max(200).default(""),
 });
 export type Settings = z.infer<typeof settingsSchema>;

@@ -8,7 +8,7 @@ import { bets, chats, lagosDay, matches, nowIso, payments, picks, pushSubs, slip
 import { env } from "../env.js";
 import { emailReady, sendEmail, sendQuietly, vapid } from "../notify.js";
 import { bachsReady, confirmBachs, manualPayment, startBachs, webhookOk } from "../payments.js";
-import { backtest, publicPick, record } from "../record.js";
+import { backtest, freePick, publicPick, record } from "../record.js";
 import { getSecret, getSettings } from "../settings.js";
 
 const email = z.string().trim().toLowerCase().email("Enter a valid email").max(200);
@@ -115,10 +115,9 @@ export async function userRoutes(app: FastifyInstance) {
     const d = day.catch(lagosDay()).parse((req.query as { day?: string }).day);
     const [p, s] = await Promise.all([picks.find({ day: d }, { projection: publicPick }).sort({ p: -1 }).toArray(), slips.find({ day: d }, { projection: { _id: 0 } }).sort({ price: 1 }).toArray()]);
     const daily = p.filter((x) => x["kind"] === "daily");
-    // One real pick a day is free for everyone: the first one published.
-    const free = [...daily].sort((a, b) => String(a["published_at"] + a["id"]).localeCompare(b["published_at"] + b["id"]))[0]?.["id"];
+    const free = (await freePick(d))?.["id"];
     const ids = p.map((x) => x["match_id"]);
-    const live = Object.fromEntries((await matches.find({ id: { $in: ids } }, { projection: { _id: 0, id: 1, state: 1, hs: 1, as: 1, clock: 1 } }).toArray()).map((m) => [m["id"], m]));
+    const live = Object.fromEntries((await matches.find({ id: { $in: ids } }, { projection: { _id: 0, id: 1, state: 1, hs: 1, as: 1, clock: 1, grid: 1 } }).toArray()).map((m) => [m["id"], m]));
     const show = (x: Document) => (open || x["id"] === free || !isOpen(x) ? { ...x, free: x["id"] === free, live: live[x["match_id"]] ?? null } : locked(x));
     return { day: d, open, daily: daily.map(show), value: p.filter((x) => x["kind"] === "value").map(show),
       slips: s.map((x) => (open || !isOpen(x) ? x : { id: x["id"], key: x["key"], name: x["name"], locked: true, price: x["price"], p: x["p"], count: x["legs"].length, status: x["status"] })) };
@@ -126,7 +125,7 @@ export async function userRoutes(app: FastifyInstance) {
   app.get("/api/matches", async (req) => {
     const u = await optionalUser(req), open = hasAccess(u);
     const q = z.object({ day: day.catch(lagosDay()), sport: z.enum(["football", "basketball"]).optional().catch(undefined) }).parse(req.query);
-    const rows = await matches.find({ day: q.day, ...(q.sport ? { sport: q.sport } : {}) }, { projection: { _id: 0, options: 0, form: 0, reasons: 0, scores: 0 } }).sort({ rank: 1, kickoff: 1 }).limit(700).toArray();
+    const rows = await matches.find({ day: q.day, ...(q.sport ? { sport: q.sport } : {}) }, { projection: { _id: 0, options: 0, form: 0, reasons: 0, scores: 0, grid: 0 } }).sort({ rank: 1, kickoff: 1 }).limit(700).toArray();
     return { day: q.day, open, matches: rows.map((m) => (open ? m : { ...m, probs: null, pick: null, value: null, exp: null, corners: null, locked: true })) };
   });
   app.get("/api/match/:id", async (req) => {

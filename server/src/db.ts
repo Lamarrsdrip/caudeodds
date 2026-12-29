@@ -32,7 +32,7 @@ export async function connect(): Promise<void> {
   await Promise.all([
     users.createIndex({ id: 1 }, { unique: true }), users.createIndex({ email: 1 }, { unique: true }), users.createIndex({ ref_code: 1 }), users.createIndex({ device: 1 }, { sparse: true }),
     payments.createIndex({ id: 1 }, { unique: true }), payments.createIndex({ status: 1, created_at: -1 }), payments.createIndex({ checkout_id: 1 }, { sparse: true }),
-    matches.createIndex({ id: 1 }, { unique: true }), matches.createIndex({ day: 1, kickoff: 1 }),
+    matches.createIndex({ id: 1 }, { unique: true }), matches.createIndex({ day: 1, kickoff: 1 }), matches.createIndex({ league: 1, kickoff: -1 }), matches.createIndex({ league: 1, slug: 1 }), db.collection("visits").createIndex({ day: 1, kind: 1, name: 1 }, { unique: true }),
     picks.createIndex({ id: 1 }, { unique: true }), picks.createIndex({ day: -1, kind: 1 }), picks.createIndex({ status: 1, kickoff: -1 }),
     slips.createIndex({ id: 1 }, { unique: true }), slips.createIndex({ day: -1 }),
     bets.createIndex({ user_id: 1, created_at: -1 }), bets.createIndex({ status: 1, pick_id: 1 }), chats.createIndex({ user_id: 1, at: 1 }),
