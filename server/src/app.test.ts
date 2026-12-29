@@ -88,16 +88,56 @@ describe("paywall", () => {
 });
 
 describe("payments", () => {
-  it("bank transfer: admin approves, days are added once", async () => {
-    await go("PUT", "/api/admin/settings", { bank: { enabled: true, bank_name: "Test Bank", account_number: "0000000000", account_name: "Test" } }, { cookie: admin });
-    const r = await go("POST", "/api/pay/manual", { plan_id: "monthly", method: "bank", sender: "Ada", reference: "REF-1" }, { cookie: user, "cf-ipcountry": "NG" });
-    expect(r.body.status).toBe("review");
-    expect((await go("POST", "/api/pay/manual", { plan_id: "monthly", method: "bank", sender: "Ada", reference: "REF-2" }, { cookie: user, "cf-ipcountry": "NG" })).code).toBe(409);
-    const before = Date.parse((await D.users.findOne({ email: "a.b@gmail.com" }))!.access_until!);
-    const both = await Promise.all([1, 2].map(() => go("POST", `/api/admin/payments/${r.body.id}/approve`, {}, { cookie: admin })));
-    expect(both.filter((x) => x.body.credited).length).toBe(1);
-    const u = (await D.users.findOne({ email: "a.b@gmail.com" }))!;
-    expect(Math.round((Date.parse(u.access_until!) - before) / 86_400_000)).toBe(30); expect(u.plan).toBe("paid");
+  const NG = { "x-forwarded-for": "102.89.32.10" }, US = { "x-forwarded-for": "8.8.8.8" }, T = "T9yD14Nj9j7xAB4dbGeiX9h8unkKHxuWwb", E = "0x000000000000000000000000000000000000dEaD", h = (c: string) => c.repeat(64);
+  const mine = () => D.users.findOne({ email: "a.b@gmail.com" }), days = async (from: number) => Math.round((Date.parse((await mine())!.access_until!) - from) / 86_400_000), until = async () => Date.parse((await mine())!.access_until!);
+  const pay = async (at: object = US) => (await go("GET", "/api/pay", undefined, { cookie: user, ...at })).body;
+  const order = (way: string, at: object = US) => go("POST", "/api/pay/order", { plan_id: "monthly", way }, { cookie: user, ...at });
+  const sent = (id: string, proof: string, cookie = user) => go("POST", `/api/pay/order/${id}/sent`, { proof }, { cookie });
+  const approve = (id: string) => go("POST", `/api/admin/payments/${id}/approve`, {}, { cookie: admin });
+  beforeAll(async () => { await go("PUT", "/api/admin/settings", { bank: { enabled: true, bank_name: "Test Bank", account_number: "0000000000", account_name: "Test" }, wallets: [{ asset: "USDC", network: "ERC20", address: E }, { asset: "USDT", network: "TRC20", address: T }] }, { cookie: admin }); });
+
+  it("shows bank transfer and crypto with naira prices, and only crypto with dollar prices", async () => {
+    const a = await pay(NG), b = await pay();
+    expect(a.ways.map((w: any) => w.id)).toEqual(["bank", "USDT-TRC20", "USDC-ERC20"]); expect(a.plans[0].price).toBe("₦5,000");
+    expect(b.ways.map((w: any) => w.id)).toEqual(["USDT-TRC20", "USDC-ERC20"]); expect(b.plans[0].price).toBe("$4"); expect(JSON.stringify(b)).not.toMatch(/₦|ngn|Test Bank|0000000000/i);
+    expect((await order("bank")).code).toBe(400); expect((await order("card")).code).toBe(400);
+  });
+  it("bank transfer: exact order, sender name, one approval adds the days once", async () => {
+    const o = (await order("bank", NG)).body.order;
+    expect(o).toMatchObject({ amount: "₦5,000", copy: "5000", status: "pending", late: false, to: { number: "0000000000" } }); expect(o.id).toMatch(/^CO-[A-Z2-9]{8}$/); expect(o.left).toBeGreaterThan(1790);
+    expect((await order("bank", NG)).body.order.id).toBe(o.id); expect((await pay(NG)).order.id).toBe(o.id);
+    expect((await sent(o.id, "1")).code).toBe(400); expect((await sent(o.id, "  Ada   Obi ")).body.order.status).toBe("review"); expect((await order("USDT-TRC20")).code).toBe(409);
+    const q = (await go("GET", "/api/admin/payments?q=ada", undefined, { cookie: admin })).body; expect(q.waiting).toBe(1); expect(q.payments[0]).toMatchObject({ id: o.id, sender: "Ada Obi" });
+    expect((await D.mails.find({ subject: /₦5,000/ }).toArray()).map((m: any) => m.subject.split(":")[0]).sort()).toEqual(["How to pay", "Payment to check"]);
+    const before = await until(), both = await Promise.all([approve(o.id), approve(o.id)]);
+    expect(both.filter((x) => x.body.credited).length).toBe(1); expect(await days(before)).toBe(30); expect((await mine())!.plan).toBe("paid"); expect((await pay()).history[0]).toMatchObject({ id: o.id, status: "paid" });
+    expect((await go("POST", `/api/admin/payments/${o.id}/reject`, {}, { cookie: admin })).code).toBe(409);
+  });
+  it("crypto: takes a hash or an explorer link, each transaction once", async () => {
+    const o = (await order("USDT-TRC20")).body.order; expect(o).toMatchObject({ amount: "4 USDT", to: { address: T, network: "TRON (TRC20)" } });
+    for (const bad of ["", "hello", T, h("a").slice(1), h("a") + "a"]) expect((await sent(o.id, bad)).code, bad).toBe(400);
+    expect((await sent(o.id, "https://tronscan.org/#/transaction/" + h("a"))).body.order.status).toBe("review"); expect((await D.payments.findOne({ id: o.id }))!.tx).toBe(h("a")); await approve(o.id);
+    const n = (await order("USDT-TRC20")).body.order, r = await sent(n.id, h("A")); expect(r.code).toBe(409); expect(r.body.error).toContain(n.id);
+    await sent(n.id, h("c")); await go("POST", `/api/admin/payments/${n.id}/reject`, { note: "Nothing came in" }, { cookie: admin }); expect((await pay()).history[0]).toMatchObject({ id: n.id, status: "rejected", note: "Nothing came in" });
+    expect((await approve(n.id)).code).toBe(409); const x = (await order("USDC-ERC20")).body.order; expect((await sent(x.id, "0x" + h("c"))).body.order.status).toBe("review"); expect((await D.payments.findOne({ id: x.id }))!.tx).toBe("0x" + h("c")); await approve(x.id);
+  });
+  it("keeps what the buyer was told when settings change, and helps people who paid late", async () => {
+    const o = (await order("USDT-TRC20")).body.order; await go("PUT", "/api/admin/settings", { wallets: [{ asset: "USDT", network: "TRC20", address: "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t" }] }, { cookie: admin }); expect((await pay()).order.to.address).toBe(T);
+    await D.payments.updateOne({ id: o.id }, { $set: { expires_at: new Date(Date.now() - 1000).toISOString() } }); expect((await pay()).order).toMatchObject({ late: true, left: 0 }); expect((await sent(o.id, h("d"))).body.order.status).toBe("review"); await approve(o.id);
+    const n = (await order("USDT-TRC20")).body.order; await D.payments.updateOne({ id: n.id }, { $set: { expires_at: new Date(Date.now() - 25 * 3600_000).toISOString() } }); expect((await pay()).order).toBeNull(); expect((await sent(n.id, h("e"))).code).toBe(409);
+    const before = await until(); expect((await approve(n.id)).body.credited).toBe(true); expect(await days(before)).toBe(30);
+  });
+  it("refuses a wallet address with one wrong letter, and tells the owner when payment details change", async () => {
+    const put = (network: string, address: string) => go("PUT", "/api/admin/settings", { wallets: [{ asset: "USDT", network, address }] }, { cookie: admin });
+    for (const [n, a] of [["TRC20", T.replace("9y", "9x")], ["TRC20", E], ["ERC20", E.replace("dEaD", "dEad")], ["ERC20", T], ["TRC20", ""]] as const) expect((await put(n, a)).code, a).toBe(400);
+    const n = () => D.mails.countDocuments({ subject: /payment details were changed/ }), before = await n(); expect((await put("TRC20", T)).code).toBe(200); expect(await n()).toBe(before + 1); await put("TRC20", T); expect(await n()).toBe(before + 1);
+  });
+  it("keeps orders private, and lets a buyer pick another way", async () => {
+    const o = (await order("USDT-TRC20")).body.order; expect((await go("POST", `/api/pay/order/${o.id}/sent`, { proof: h("f") })).code).toBe(401); expect((await sent("CO-XXXXXXXX", h("f"))).code).toBe(404);
+    await go("POST", `/api/pay/order/${o.id}/cancel`, {}, { cookie: user }); expect((await pay()).order).toBeNull(); expect((await go("GET", "/api/admin/payments")).code).toBe(401);
+  });
+  it("adds the days later if the server stopped in the middle of an approval", async () => {
+    const o = (await order("USDT-TRC20")).body.order, before = await until(); await D.payments.updateOne({ id: o.id }, { $set: { status: "paid", checked_by: "a" } }); const P = await import("./payments.js"); await P.finishPaid(); await P.finishPaid(); expect(await days(before)).toBe(30);
   });
   it("stores API keys encrypted", async () => {
     await go("PUT", "/api/admin/secrets/openai", { value: "sk-secret-value" }, { cookie: admin });
@@ -241,54 +281,8 @@ describe("betting links and the phone app", () => {
   });
 });
 
-describe("payments by XauCloud Pay", () => {
-  const SECRET = "p".repeat(64), base = "https://xaucloud.io/api/pay/v1/checkouts";
-  /** A stand-in for XauCloud that checks our signature the way the real one does. */
-  const xau = { orders: new Map<string, any>(), down: false };
-  const real = globalThis.fetch;
-  beforeAll(async () => {
-    const X = await import("./xcpay.js");
-    globalThis.fetch = (async (url: string, o: { method: string; body?: string; headers: Record<string, string> }) => {
-      if (xau.down) throw new Error("down");
-      const path = new URL(url).pathname, m = /^t=(\d+),v1=(.+)$/.exec(o.headers["x-xaucloud-pay-signature"]!)!;
-      if (X.sign(SECRET, o.method, path, o.body ?? "", Number(m[1])) !== m[0]) return new Response('{"error":"INVALID_SIGNATURE"}', { status: 401 });
-      if (o.method === "POST") { const b = JSON.parse(o.body!); xau.orders.set(b.reference, { ...b, status: "PENDING" }); return Response.json({ reference: b.reference, status: "PENDING", checkout_url: "https://checkout.bachs.io/c/1" }, { status: 201 }); }
-      const x = xau.orders.get(url.slice(base.length + 1)); return Response.json({ reference: x.reference, status: x.status, currency: x.currency, amount_minor: x.amount_minor });
-    }) as never;
-    await go("PUT", "/api/admin/secrets/xaucloud_pay", { value: SECRET }, { cookie: admin }); await go("PUT", "/api/admin/settings", { pay_enabled: true }, { cookie: admin });
-  });
-  afterAll(async () => { globalThis.fetch = real; await go("PUT", "/api/admin/settings", { pay_enabled: false }, { cookie: admin }); });
-  const start = async (ip: string) => { const r = await go("POST", "/api/pay/start", { plan_id: "monthly" }, { cookie: user, "x-forwarded-for": ip }); expect(r.body.url).toBe("https://checkout.bachs.io/c/1"); return r.body.id as string; };
-  const until = async () => Date.parse((await D.users.findOne({ email: "a.b@gmail.com" }))!.access_until!);
-  const hook = async (reference: string, secret = SECRET) => { const X = await import("./xcpay.js"), raw = JSON.stringify({ type: "payment.succeeded", reference }); const r = await app.inject({ method: "POST", url: X.HOOK_PATH, payload: raw, headers: { "content-type": "application/json", "x-xaucloud-pay-signature": X.sign(secret, "POST", X.HOOK_PATH, raw) } }); return r.statusCode; };
-  it("asks XauCloud for a checkout in the buyer's currency", async () => {
-    const a = xau.orders.get(await start("8.8.8.8")), b = xau.orders.get(await start("102.89.32.10"));
-    expect(a).toMatchObject({ currency: "USD", amount_minor: 400, product: "Monthly", customer: { email: "a.b@gmail.com" } }); expect(b).toMatchObject({ currency: "NGN", amount_minor: 500_000 });
-    expect(a.return_url).toContain("/app/plan?ref=" + a.reference); const p = (await go("GET", "/api/pay", undefined, { cookie: user, "x-forwarded-for": "8.8.8.8" })).body; expect(p).toMatchObject({ pay: true, bank: null, wallets: [] });
-  });
-  it("gives the days once, and only when XauCloud says it is paid", async () => {
-    const id = await start("8.8.8.8"), before = await until();
-    expect(await hook(id, "q".repeat(64))).toBe(401); expect(await hook(id)).toBe(503); expect(await until()).toBe(before); // a message alone is not enough
-    xau.orders.get(id).status = "PAID"; xau.orders.get(id).amount_minor = 100; expect(await hook(id)).toBe(503); expect(await until()).toBe(before); // wrong amount
-    xau.orders.get(id).amount_minor = 400; expect(await Promise.all([hook(id), hook(id)])).toEqual([200, 200]); expect(await hook(id)).toBe(200);
-    expect(Math.round((await until() - before) / 86_400_000)).toBe(30); expect((await go("GET", "/api/pay/" + id, undefined, { cookie: user })).body.status).toBe("paid");
-  });
-  it("finds a payment by itself when the message got lost, and leaves nothing behind when XauCloud is down", async () => {
-    const id = await start("8.8.8.8"), before = await until(); xau.orders.get(id).status = "PAID"; await pay.checkOpenPayments(); expect(Math.round((await until() - before) / 86_400_000)).toBe(30);
-    const n = await D.payments.countDocuments(); xau.down = true; expect((await go("POST", "/api/pay/start", { plan_id: "monthly" }, { cookie: user })).code).toBe(504); xau.down = false; expect(await D.payments.countDocuments()).toBe(n);
-  });
-});
-
 describe("one product, everywhere", () => {
   const from = (a: string, path = "/api/config") => go("GET", path, undefined, { "x-forwarded-for": a, cookie: user });
-  it("picks the currency and the ways to pay from where the person is", async () => {
-    await go("PUT", "/api/admin/settings", { bank: { enabled: true, bank_name: "Test Bank", account_number: "0000000000", account_name: "Test" }, wallets: [{ asset: "USDT", network: "TRC20", address: "T" + "a".repeat(33) }] }, { cookie: admin });
-    const a = (await from("102.89.32.10", "/api/pay")).body, b = (await from("8.8.8.8", "/api/pay")).body;
-    expect(a).toMatchObject({ currency: "NGN", ways: "Bank transfer or crypto" }); expect(a.bank.bank_name).toBe("Test Bank"); expect(a.wallets).toHaveLength(1); expect(a.plans[0].price).toBe("₦5,000");
-    expect(b).toMatchObject({ currency: "USD", ways: "Card or crypto", bank: null }); expect(b.wallets).toHaveLength(1); expect(b.plans[0].price).toBe("$4");
-    expect(JSON.stringify({ ...b, history: [] })).not.toMatch(/₦|ngn|Test Bank/i);
-    expect((await go("POST", "/api/pay/manual", { plan_id: "monthly", method: "bank", sender: "A", reference: "ref-1" }, { cookie: user, "x-forwarded-for": "8.8.8.8" })).code).toBe(400);
-  });
   it("uses the time zone when the network says nothing, and lists both bookmakers for everybody", async () => {
     expect((await go("GET", "/api/config", undefined, { "x-tz": "Africa/Lagos" })).body.currency).toBe("NGN"); expect((await go("GET", "/api/config", undefined, { "x-tz": "not a zone" })).body.currency).toBe("USD");
     expect(Object.keys((await from("8.8.8.8")).body.links)).toEqual(["stake", "sportybet"]); expect(Object.keys((await from("102.89.32.10")).body.links)).toEqual(["sportybet", "stake"]);

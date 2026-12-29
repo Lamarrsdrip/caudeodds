@@ -13,9 +13,11 @@ export interface User {
   stake_limit?: number | null; country?: string; last_seen?: string; reset?: { hash: string; until: string; tries: number } | null;
 }
 export interface Payment {
-  id: string; user_id: string; email: string; plan_id: string; plan_name: string; days: number; method: "xaucloud" | "bank" | "crypto";
-  currency: "NGN" | "USD"; amount: number; status: "pending" | "review" | "paid" | "rejected" | "expired"; created_at: string; updated_at: string;
-  sender?: string; reference?: string; proof?: string; checkout_url?: string; note?: string; network?: string; country?: string;
+  id: string; user_id: string; email: string; plan_id: string; plan_name: string; days: number; method: "bank" | "crypto"; currency: "NGN" | "USD"; amount: number;
+  /** pending: waiting for the buyer. review: the buyer says it is sent. The rest are closed. */
+  status: "pending" | "review" | "paid" | "rejected" | "expired" | "cancelled"; created_at: string; updated_at: string; expires_at?: string; submitted_at?: string;
+  /** Where the buyer was told to send it. */
+  to?: Record<string, string>; sender?: string; tx?: string; note?: string; country?: string; checked_by?: string; done?: boolean;
 }
 export const users = db.collection<User>("users");
 export const payments = db.collection<Payment>("payments");
@@ -35,7 +37,7 @@ export async function connect(): Promise<void> {
   await client.connect();
   await Promise.all([
     users.createIndex({ id: 1 }, { unique: true }), users.createIndex({ email: 1 }, { unique: true }), users.createIndex({ ref_code: 1 }), users.createIndex({ device: 1 }, { sparse: true }),
-    payments.createIndex({ id: 1 }, { unique: true }), payments.createIndex({ status: 1, created_at: -1 }), payments.createIndex({ method: 1, status: 1, updated_at: 1 }),
+    payments.createIndex({ id: 1 }, { unique: true }), payments.createIndex({ status: 1, created_at: -1 }), payments.createIndex({ user_id: 1, created_at: -1 }), payments.createIndex({ tx: 1 }, { unique: true, partialFilterExpression: { tx: { $type: "string" } } }),
     matches.createIndex({ id: 1 }, { unique: true }), matches.createIndex({ day: 1, kickoff: 1 }), matches.createIndex({ league: 1, kickoff: -1 }), matches.createIndex({ league: 1, slug: 1 }), db.collection("visits").createIndex({ day: 1, kind: 1, name: 1 }, { unique: true }),
     picks.createIndex({ id: 1 }, { unique: true }), picks.createIndex({ day: -1, kind: 1 }), picks.createIndex({ status: 1, kickoff: -1 }),
     slips.createIndex({ id: 1 }, { unique: true }), slips.createIndex({ day: -1 }),

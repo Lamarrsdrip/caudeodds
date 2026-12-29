@@ -56,7 +56,7 @@ export function Plan() {
   const { user, config } = useApp(), nav = useNavigation<Go>();
   if (!user) return null;
   return <Page head={<Head title={user.active ? "Your plan" : "Your access has ended"} sub={user.active ? `${left(user)} days left, until ${date(user.access_until!)}` : "One free pick every day stays open"} back={nav.goBack} />}>
-    {CAN_BUY ? <><Lines items={(config?.plans ?? []).map((p) => <Row key={p.id} between style={{ padding: 15 }}><View><T w="s" size={16}>{p.name}</T><Soft>{p.days} days</Soft></View><T w="b" size={20} num>{p.price}</T></Row>)} /><Btn onPress={() => void Web.openBrowserAsync(SITE + "/app/plan")}>Pay on our website</Btn><Soft>Sign in there with the same email. Your days show up here at once. Nothing renews by itself.</Soft></> : <Card style={{ padding: 15 }}><T>Plans can't be bought inside this app. If your account has days on it, everything opens here by itself.</T></Card>}
+    {CAN_BUY ? <><Lines items={(config?.plans ?? []).map((p) => <Row key={p.id} between style={{ padding: 15 }}><View><T w="s" size={16}>{p.name}</T><Soft>{p.days} days</Soft></View><T w="b" size={20} num>{p.price}</T></Row>)} /><Btn onPress={() => void Web.openBrowserAsync(SITE + "/app/plan")}>Pay on our website</Btn><Soft>Sign in there with the same email. Your days show up here as soon as your payment is checked. Nothing renews by itself.</Soft></> : <Card style={{ padding: 15 }}><T>Plans can't be bought inside this app. If your account has days on it, everything opens here by itself.</T></Card>}
   </Page>;
 }
 

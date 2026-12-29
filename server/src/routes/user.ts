@@ -8,8 +8,7 @@ import { bets, chats, devices, dayOf, matches, nowIso, payments, picks, pushSubs
 import { env } from "../env.js";
 import { queueQuietly, stopMail } from "../mail.js";
 import { emailReady, sendEmail, vapid } from "../notify.js";
-import { confirmPayment, manualPayment, startPayment } from "../payments.js";
-import { hookOk, hookSecret, payReady } from "../xcpay.js";
+import { cancelOrder, MINUTES, openOrder, reportSent, shownOrder, startOrder, waysFor } from "../payments.js";
 import { backtest, freePick, publicPick, record } from "../record.js";
 import { bookmakers, countryOf, payCurrency, type PayCurrency, price, sign, zoneOf } from "../region.js";
 import { getSecret, getSettings } from "../settings.js";
@@ -193,32 +192,20 @@ export async function userRoutes(app: FastifyInstance) {
 
   // ----------------------------------------------------------------- payments
   app.get("/api/pay", async (req) => {
-    const u = await mustUser(req), s = await getSettings(), pay = await payReady(), currency = payCurrency(countryOf(req) || u.country || "");
-    return { currency, plans: s.plans.map((p) => ({ ...shown(p, currency), coin: p.usd })), pay, ways: currency === "NGN" ? "Bank transfer or crypto" : "Card or crypto", bank: !pay && currency === "NGN" && s.bank.enabled ? s.bank : null, wallets: pay ? [] : s.wallets, history: await payments.find({ user_id: u.id }, { projection: { _id: 0, proof: 0, user_id: 0, checkout_url: 0 } }).sort({ created_at: -1 }).limit(20).toArray() };
+    const u = await mustUser(req), s = await getSettings(), at = countryOf(req) || u.country || "", currency = payCurrency(at), order = await openOrder(u);
+    return { plans: s.plans.map((p) => ({ ...shown(p, currency), coin: String(p.usd) })), ways: waysFor(s, at), minutes: MINUTES, order: order && shownOrder(order), support: s.support,
+      history: (await payments.find({ user_id: u.id, status: { $in: ["paid", "rejected"] } }).sort({ created_at: -1 }).limit(12).toArray()).map(shownOrder) };
   });
-  app.post("/api/pay/manual", async (req) => {
-    const u = await mustUser(req);
-    limit("pay:" + u.id, 8, 3600);
-    const b = z.object({ plan_id: z.string().max(30), method: z.enum(["bank", "crypto"]), sender: z.string().trim().max(120).default(""), reference: z.string().trim().min(3, "Add the payment reference").max(160), network: z.string().max(20).optional(),
-      proof: z.string().max(4_000_000, "That picture is too large").regex(/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/, "Upload a PNG, JPG or WEBP picture").optional() }).parse(req.body);
-    const p = await manualPayment(u, b, countryOf(req) || u.country);
-    return { id: p.id, status: p.status };
+  app.post("/api/pay/order", async (req) => {
+    const u = await mustUser(req); limit("pay:" + u.id, 12, 3600);
+    const b = z.object({ plan_id: z.string().max(30), way: z.string().max(30) }).parse(req.body);
+    return { order: shownOrder(await startOrder(u, b.plan_id, b.way, countryOf(req) || u.country)) };
   });
-  app.post("/api/pay/start", async (req) => { const u = await mustUser(req); limit("pay:" + u.id, 8, 3600); return startPayment(u, z.object({ plan_id: z.string().max(30) }).parse(req.body).plan_id, countryOf(req) || u.country); });
-  app.get("/api/pay/:id", async (req) => {
-    const u = await mustUser(req), p = await payments.findOne({ id: String((req.params as { id: string }).id), user_id: u.id });
-    if (!p) throw new HttpError(404, "Payment not found");
-    limit("paycheck:" + u.id, 60, 600);
-    const paid = await confirmPayment(p);
-    return { status: paid ? "paid" : p.status };
+  app.post("/api/pay/order/:id/sent", async (req) => {
+    const u = await mustUser(req); limit("paysent:" + u.id, 15, 600);
+    return { order: shownOrder(await reportSent(u, String((req.params as { id: string }).id), z.object({ proof: z.string().max(400) }).parse(req.body).proof)) };
   });
-  // XauCloud tells us about a payment here. The message only says which one to look at: XauCloud is asked again before any days are given.
-  app.post("/api/payments/xaucloud/webhook", async (req, reply) => {
-    if (!hookOk((req as FastifyRequest & { rawBody?: Buffer }).rawBody, req.headers["x-xaucloud-pay-signature"], await hookSecret())) return reply.code(401).send({ error: "Bad signature" });
-    const p = await payments.findOne({ id: z.object({ reference: z.string().max(64) }).parse(req.body).reference, method: "xaucloud" });
-    if (p && !(await confirmPayment(p))) return reply.code(503).send({ error: "Not confirmed yet" });
-    return { received: true };
-  });
+  app.post("/api/pay/order/:id/cancel", async (req) => { await cancelOrder(await mustUser(req), String((req.params as { id: string }).id)); return { ok: true }; });
 
   // --------------------------------------------------------------------- push
   app.post("/api/push", async (req) => {

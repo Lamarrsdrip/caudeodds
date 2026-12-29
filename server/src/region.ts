@@ -168,7 +168,7 @@ export function zoneOf(req: Pick<FastifyRequest, "headers">): string {
 }
 
 export type PayCurrency = "NGN" | "USD";
-/** NGN is paid by bank transfer or crypto. USD is paid by card or crypto. */
+/** NGN buyers can use bank transfer or crypto, USD buyers crypto. See payments.ts. */
 export const payCurrency = (country: string): PayCurrency => (country === "NG" ? "NGN" : "USD");
 export const price = (n: number, c: string) => (c === "NGN" ? "₦" + Math.round(n).toLocaleString("en-US") : "$" + n.toLocaleString("en-US", { minimumFractionDigits: n % 1 ? 2 : 0 }));
 

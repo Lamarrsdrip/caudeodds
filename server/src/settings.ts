@@ -1,5 +1,6 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
 import { z } from "zod";
+import { goodAddress } from "./address.js";
 import { env } from "./env.js";
 import { getKv, setKv } from "./db.js";
 
@@ -10,8 +11,7 @@ export const settingsSchema = z.object({
     .default([{ id: "monthly", name: "Monthly", days: 30, ngn: 5000, usd: 4 }]),
   bank: z.object({ enabled: z.boolean(), bank_name: z.string().max(80), account_number: z.string().max(40), account_name: z.string().max(120) }).default({ enabled: false, bank_name: "", account_number: "", account_name: "" }),
   wallets: z.array(z.object({ asset: z.enum(["USDT", "USDC"]), network: z.enum(["ERC20", "TRC20"]), address: z.string().max(80) }).refine(
-    (w) => (w.network === "ERC20" ? /^0x[0-9a-fA-F]{40}$/ : /^T[1-9A-HJ-NP-Za-km-z]{33}$/).test(w.address), "That wallet address does not match its network")).max(4).default([]),
-  pay_enabled: z.boolean().default(false),
+    (w) => goodAddress(w.network, w.address), "That wallet address has a mistake in it, or is for another network. Copy it again from your wallet.")).max(4).default([]),
   ai_model: z.string().max(60).default("claude-sonnet-5-6"),
   chat_limit_trial: z.number().int().min(0).max(1000).default(15),
   chat_limit_paid: z.number().int().min(0).max(1000).default(60),
@@ -33,7 +33,7 @@ export async function saveSettings(patch: unknown): Promise<Settings> {
   return next;
 }
 
-export const SECRETS = ["openai", "anthropic", "xaucloud_pay", "smtp_password", "telegram_token", "x_client_id", "x_client_secret"] as const;
+export const SECRETS = ["openai", "anthropic", "smtp_password", "telegram_token", "x_client_id", "x_client_secret"] as const;
 export type SecretName = (typeof SECRETS)[number];
 const vaultKey = createHash("sha256").update("claudeodds-vault:" + env.VAULT_KEY).digest();
 /** x_tokens is written by the X sign-in only, never typed by a person. */

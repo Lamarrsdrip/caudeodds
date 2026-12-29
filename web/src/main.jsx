@@ -2,7 +2,8 @@ import { CalendarDays, ChartNoAxesColumn, MessageSquare, Target, UserRound } fro
 import { Component, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Link, Navigate, NavLink, Outlet, Route, Routes, useLocation, useNavigationType } from "react-router-dom";
-import { Auth, Me, Plan } from "./account.jsx";
+import { Auth, Me } from "./account.jsx";
+import { Plan } from "./pay.jsx";
 import { api, Brand, Ctx, daysLeft, Spin, useApp } from "./lib.jsx";
 import { Ask, Bets, Match, Matches, Picks, Record } from "./pages.jsx";
 import { InstallBar } from "./install.jsx";

@@ -4,11 +4,11 @@ import { AI_MODELS, call } from "../ai.js";
 import { check, endSession, hash, HttpError, ip, limit, mustAdmin, sha, startSession, token } from "../auth.js";
 import { audit, bets, chats, getKv, dayOf, log, mails, matches, nowIso, payments, picks, posts, pushSubs, setKv, slips, users } from "../db.js";
 import { sendIndexNow, urls, visitReport } from "../site/discover.js";
+import { env } from "../env.js";
 import { queueQuietly } from "../mail.js";
 import { connected, disconnectX, startX, testPost, X_BACK } from "../social.js";
 import { push, sendEmail } from "../notify.js";
-import { fulfil } from "../payments.js";
-import { payTest } from "../xcpay.js";
+import { fulfil, reject } from "../payments.js";
 import { record } from "../record.js";
 import { SITE } from "../site/kit.js";
 import { getSecret, getSettings, saveSettings, SECRETS, secretState, setSecret, settingsSchema } from "../settings.js";
@@ -63,25 +63,15 @@ export async function adminRoutes(app: FastifyInstance) {
       return { ok: true };
     });
 
+    // Anything not closed by you can be approved, even when the buyer paid and forgot to tell us.
+    const GROUP = { review: ["review"], open: ["pending", "expired", "cancelled"], paid: ["paid"], rejected: ["rejected"] };
     a.get("/api/admin/payments", async (r) => {
-      const { status } = z.object({ status: z.enum(["review", "paid", "rejected", "pending", "all"]).default("review") }).parse(r.query);
-      return { payments: await payments.aggregate([{ $match: status === "all" ? {} : { status } }, { $sort: { created_at: -1 } }, { $limit: 200 }, { $addFields: { has_proof: { $gt: ["$proof", null] } } }, { $project: { _id: 0, proof: 0, checkout_url: 0 } }]).toArray() };
+      const { status, q } = z.object({ status: z.enum(["review", "open", "paid", "rejected"]).default("review"), q: z.string().trim().max(120).default("") }).parse(r.query), safe = q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const f = { status: { $in: GROUP[status] as never[] }, ...(safe ? { $or: ["id", "email", "sender", "tx"].map((k) => ({ [k]: { $regex: safe, $options: "i" } })) } : {}) };
+      return { payments: await payments.find(f, { projection: { _id: 0 } }).sort(status === "review" ? { submitted_at: 1 } : { created_at: -1 }).limit(200).toArray(), waiting: await payments.countDocuments({ status: "review" }) };
     });
-    a.get("/api/admin/payments/:id/proof", async (r) => ({ proof: (await payments.findOne({ id: id(r) }))?.proof ?? null }));
-    a.post("/api/admin/payments/:id/approve", async (r) => {
-      const p = await payments.findOne({ id: id(r) });
-      if (!p || p.method === "xaucloud") throw new HttpError(400, "XauCloud Pay payments confirm themselves");
-      return { credited: await fulfil(p.id, who(r)) };
-    });
-    a.post("/api/admin/payments/:id/reject", async (r) => {
-      const { note } = z.object({ note: z.string().max(300).default("") }).parse(r.body ?? {});
-      const u = await payments.updateOne({ id: id(r), status: "review" }, { $set: { status: "rejected", note, updated_at: nowIso() }, $unset: { proof: "" } });
-      if (!u.modifiedCount) throw new HttpError(409, "That payment was already handled");
-      const p = (await payments.findOne({ id: id(r) }))!;
-      queueQuietly("rejected:" + p.id, { kind: "account", to: p.email, subject: "We could not confirm your payment", lines: [note || "We could not find this payment.", "If you did pay, send the correct reference and a receipt picture."], button: { text: "Send it again", url: SITE + "/app/plan" } });
-      await log(who(r), "payment.reject", { id: id(r), note });
-      return { ok: true };
-    });
+    a.post("/api/admin/payments/:id/approve", async (r) => ({ credited: await fulfil(id(r), who(r)) }));
+    a.post("/api/admin/payments/:id/reject", async (r) => { await reject(id(r), z.object({ note: z.string().trim().max(300).default("") }).parse(r.body ?? {}).note, who(r)); return { ok: true }; });
 
     a.get("/api/admin/picks", async (r) => {
       const d = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).catch(dayOf()).parse((r.query as { day?: string }).day);
@@ -116,7 +106,9 @@ export async function adminRoutes(app: FastifyInstance) {
     a.get("/api/admin/settings", async () => ({ settings: await getSettings(), secrets: await secretState(), models: AI_MODELS }));
     a.put("/api/admin/settings", async (r) => {
       const patch = z.object(Object.fromEntries(Object.keys(settingsSchema.shape).map((k) => [k, z.unknown().optional()]))).strict().parse(r.body);
-      const s = await saveSettings(Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined)));
+      const was = await getSettings(), s = await saveSettings(Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined)));
+      // Whoever can change where the money goes should not be able to do it quietly.
+      if (env.ADMIN_EMAIL && JSON.stringify([was.bank, was.wallets]) !== JSON.stringify([s.bank, s.wallets])) queueQuietly("paydetails:" + Date.now(), { kind: "account", to: env.ADMIN_EMAIL, subject: "Your payment details were changed", lines: [`${who(r)} changed where buyers send money.`, s.bank.enabled ? `Bank: ${s.bank.bank_name}, ${s.bank.account_number}, ${s.bank.account_name}` : "Bank transfer is off.", ...s.wallets.map((w) => `${w.asset} ${w.network}: ${w.address}`), "If this was not you, sign in and change it back, then change your admin password."], button: { text: "Open settings", url: SITE + "/admin/settings" } });
       await log(who(r), "settings", Object.keys(patch).filter((k) => patch[k] !== undefined));
       return { settings: s };
     });
@@ -128,19 +120,15 @@ export async function adminRoutes(app: FastifyInstance) {
     });
     a.post("/api/admin/test/:id", async (r) => {
       limit("test", 20, 600);
-      const what = z.enum(["ai", "email", "pay"]).parse(id(r)), s = await getSettings();
+      const what = z.enum(["ai", "email"]).parse(id(r)), s = await getSettings();
       if (what === "ai") {
         const m = AI_MODELS.find((x) => x.id === s.ai_model) ?? AI_MODELS[1], key = await getSecret(m.provider);
         if (!key) throw new HttpError(400, `Add the ${m.provider === "openai" ? "OpenAI" : "Anthropic"} key first`);
         return { message: `${m.name} answered: ` + (await call(m.provider, m.id, key, "Reply in five words or fewer.", [{ role: "user", content: "Say hello." }])).slice(0, 120) };
       }
-      if (what === "email") {
-        try { if (!(await sendEmail(who(r), "ClaudeOdds test email", ["Email is working."]))) throw new HttpError(400, "Add the email address and app password first"); }
+      try { if (!(await sendEmail(who(r), "ClaudeOdds test email", ["Email is working."]))) throw new HttpError(400, "Add the email address and app password first"); }
         catch (e) { if (e instanceof HttpError) throw e; throw new HttpError(400, "Email failed: " + (e as Error).message.slice(0, 160)); }
-        return { message: "Test email sent to " + who(r) };
-      }
-      await payTest();
-      return { message: "Connected. XauCloud is ready to take payments" };
+      return { message: "Test email sent to " + who(r) };
     });
     a.get("/api/admin/social", async () => ({ connected: await connected(), callback: X_BACK, posts: await posts.find({}, { projection: { _id: 0 } }).sort({ at: -1 }).limit(20).toArray(),
       mail: { waiting: await mails.countDocuments({ status: "waiting" }), failed: await mails.countDocuments({ status: "failed", at: { $gte: new Date(Date.now() - 7 * 86_400_000).toISOString() } }), today: await getKv("mail_used", null) } }));
