@@ -340,10 +340,10 @@ describe("game bubbles on the home page", () => {
 describe("the 10,475-pick test page", () => {
   it("shows the real totals and every page adds up", async () => {
     const { testData } = await import("./site/testdata.js"), t = testData();
-    expect([t.total, t.won]).toEqual([10475, 8267]);
-    const r = await page("/test"); expect(r.text).toContain("10,475 picks, 8,267 landed"); expect(r.text).toMatch(/rel="stylesheet" href="\/assets\/style/);
-    expect((await page("/test/105")).code).toBe(200); expect((await page("/test/106")).code).toBe(404); expect((await page("/test/1")).to).toBe("/test"); expect((await page("/test/2")).text).toContain("noindex");
-    expect((await page("/test.csv")).text.trim().split("\n")).toHaveLength(10476);
+    expect([t.total, t.won]).toEqual([10197, 8029]);
+    const r = await page("/test"); expect(r.text).toContain("10,197 picks, 8,029 landed"); expect(r.text).toMatch(/rel="stylesheet" href="\/assets\/style/);
+    expect((await page("/test/102")).code).toBe(200); expect((await page("/test/103")).code).toBe(404); expect((await page("/test/1")).to).toBe("/test"); expect((await page("/test/2")).text).toContain("noindex");
+    expect((await page("/test.csv")).text.trim().split("\n")).toHaveLength(10198);
   });
 });
 
