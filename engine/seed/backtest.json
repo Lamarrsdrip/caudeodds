@@ -3,113 +3,127 @@
  "to": "2026-09-03",
  "football": {
   "matches": 29190,
-  "winner_hit": 0.5019,
+  "winner_hit": 0.5021,
   "bookmaker_hit": 0.5019,
   "daily": {
    "banker": {
-    "picks": 6136,
-    "claimed": 0.8185,
-    "hit": 0.8129
+    "picks": 6486,
+    "claimed": 0.8186,
+    "hit": 0.8139
    },
    "strong": {
-    "picks": 3274,
-    "claimed": 0.74,
-    "hit": 0.7346
+    "picks": 3452,
+    "claimed": 0.7402,
+    "hit": 0.7352
    }
   }
  },
  "basketball": {
   "matches": 1312,
-  "winner_hit": 0.6471,
+  "winner_hit": 0.6502,
   "daily": {
    "banker": {
-    "picks": 1063,
-    "claimed": 0.8124,
-    "hit": 0.8203
+    "picks": 84,
+    "claimed": 0.8047,
+    "hit": 0.881
+   },
+   "strong": {
+    "picks": 174,
+    "claimed": 0.7329,
+    "hit": 0.7874
    }
   }
  },
  "daily": {
   "banker": {
-   "picks": 7199,
-   "claimed": 0.8176,
-   "hit": 0.814
+   "picks": 6570,
+   "claimed": 0.8184,
+   "hit": 0.8148
   },
   "strong": {
-   "picks": 3274,
-   "claimed": 0.74,
-   "hit": 0.7346
+   "picks": 3626,
+   "claimed": 0.7399,
+   "hit": 0.7377
   }
  },
- "days": 947,
- "daily_picks": 10475,
- "daily_hit": 0.7892,
- "daily_roi": -0.0462,
+ "days": 943,
+ "daily_picks": 10197,
+ "daily_hit": 0.7874,
+ "daily_roi": -0.0442,
  "slips": {
   "safe": {
-   "count": 777,
-   "hit": 0.4299,
-   "claimed": 0.4223,
-   "avg_price": 2.1,
-   "roi": -0.1058
+   "count": 776,
+   "hit": 0.4381,
+   "claimed": 0.4226,
+   "avg_price": 2.11,
+   "roi": -0.0824
   },
   "balanced": {
-   "count": 751,
-   "hit": 0.1851,
-   "claimed": 0.176,
-   "avg_price": 4.77,
-   "roi": -0.124
+   "count": 787,
+   "hit": 0.1906,
+   "claimed": 0.1743,
+   "avg_price": 4.8,
+   "roi": -0.0994
   }
  },
  "value": {
-  "bets": 5406,
-  "roi": 0.0265,
-  "error": 0.0185
+  "bets": 6499,
+  "roi": 0.0189,
+  "error": 0.0176
  },
  "calibration": [
   {
-   "claimed": 0.633,
-   "real": 0.635,
-   "n": 717
+   "claimed": 0.525,
+   "real": 0.49,
+   "n": 290
+  },
+  {
+   "claimed": 0.576,
+   "real": 0.528,
+   "n": 250
+  },
+  {
+   "claimed": 0.631,
+   "real": 0.634,
+   "n": 962
   },
   {
    "claimed": 0.677,
-   "real": 0.669,
-   "n": 1975
+   "real": 0.672,
+   "n": 2154
   },
   {
    "claimed": 0.732,
-   "real": 0.73,
-   "n": 4026
+   "real": 0.732,
+   "n": 4215
   },
   {
    "claimed": 0.776,
    "real": 0.769,
-   "n": 12366
+   "n": 12470
   },
   {
-   "claimed": 0.82,
-   "real": 0.818,
-   "n": 11145
+   "claimed": 0.821,
+   "real": 0.82,
+   "n": 9877
   },
   {
-   "claimed": 0.871,
-   "real": 0.877,
-   "n": 269
+   "claimed": 0.87,
+   "real": 0.866,
+   "n": 268
   }
  ],
  "markets": {
-  "O15": 7137,
-  "U35": 7068,
-  "1X": 5866,
-  "X2": 3712,
-  "1": 2250,
-  "HH": 1256,
-  "2": 653,
+  "U35": 7113,
+  "O15": 7113,
+  "1X": 5884,
+  "X2": 3697,
+  "1": 2229,
+  "2": 648,
   "O25": 437,
-  "U25": 277,
-  "H": 43,
-  "A": 13,
+  "H": 288,
+  "U25": 249,
+  "A": 134,
   "O35": 1
  }
 }

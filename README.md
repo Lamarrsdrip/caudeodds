@@ -78,8 +78,14 @@ Only SportyBet and Stake. A user picks one once, then every pick and slip has on
 
 The address of the site is in `app.json` under `extra.site`. The store builds do not sell plans, because Apple and Google have their own payment rules. The `android-apk` build opens the website to pay. Alerts need the push keys that `eas-cli` sets up.
 
-## The 10,475-pick test
-`/test` lists every pick of the test on past seasons, won and lost, from `server/data/test-picks.csv.gz`. To make it again after changing the engine: `python engine/backtest.py`, then copy the new `test-picks.csv.gz` from the data folder it writes to into `server/data`.
+## Picks and SportyBet
+- The Picks page shows the day's **Balanced** slip, leg by leg, with **Safe** one tap away. **Matches** has every other pick, and people can build their own slip there (kept on their phone).
+- `server/src/place.ts` writes every pick in SportyBet's own words: the market and the button to tap.
+- SportyBet has no official API, and its terms do not allow robots or commercial use of its data, so nothing here reads from it. The owner makes the booking code by hand: **Admin > Picks and slips** lists what to tap, then press **Book bet** and paste the code. From then on the Bet button opens the whole slip ready. Without a code, people get the same short list to tap.
+- Never add a way for people to give us their bookmaker password.
+
+## The 10,197-pick test
+Only bets people can really place are counted: for basketball that means the winner, and lines close to the bookmaker's own. `/test` lists every pick of the test on past seasons, won and lost, from `server/data/test-picks.csv.gz`. To make it again after changing the engine: `python engine/backtest.py`, then copy the new `test-picks.csv.gz` from the data folder it writes to into `server/data`.
 
 ## Test it
 

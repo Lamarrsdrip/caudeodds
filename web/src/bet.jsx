@@ -12,17 +12,20 @@ export function Choose({ onPick, onClose }) {
   const { config } = useApp();
   return <Sheet title="Where do you bet?" onClose={onClose}><div className="row">{Object.keys(config?.links ?? NAMES).map((k) => <button key={k} className="btn line grow" onClick={(e) => { burst(e.currentTarget, k === "stake" ? "#a4d9f5" : "#ffb06b"); onPick(k); }}>{NAMES[k]}</button>)}</div><p className="small soft">You choose once. We open it for you and never ask for your password there.</p></Sheet>;
 }
-export function BetButton({ slip, text }) {
-  const { user, setUser, config, toast } = useApp(), [ask, setAsk] = useState(false), mine = user?.bookmaker;
+/** The picks as plain lines, in the bookmaker's own words. */
+export const listText = (legs) => legs.map((l, i) => `${legs.length > 1 ? i + 1 + ". " : ""}${l.home} v ${l.away}: ${l.place ? `${l.place.where}, ${l.place.tap}` : l.label}`).join("\n");
+
+/** With a booking code the whole slip opens ready. Without one, a short list says what to tap. */
+export function BetButton({ slip, legs, big }) {
+  const { user, setUser, config } = useApp(), [ask, setAsk] = useState(false), [how, setHow] = useState(null), mine = user?.bookmaker, all = slip?.legs ?? legs;
   if (!user) return null;
-  const go = (b) => {
-    const t = target(b, slip, config?.links ?? {});
-    // Opened first: phones block a new window that comes after waiting for something.
-    window.open(t.url, "_blank", "noopener");
-    if (!t.ready) navigator.clipboard?.writeText(text).then(() => toast(`Pick copied. Find it on ${NAMES[b]}.`), () => undefined);
-  };
+  // Opened first: phones block a new window that comes after waiting for something.
+  const go = (b) => { const t = target(b, slip, config?.links ?? {}); if (t.ready) window.open(t.url, "_blank", "noopener"); else setHow({ b, url: t.url }); };
   const choose = (b) => { setAsk(false); go(b); api("/me", { bookmaker: b }, "PATCH").then((r) => setUser(r.user), () => undefined); };
-  return <><button className="btn mini" onClick={() => (mine ? go(mine) : setAsk(true))}>{mine ? `Bet on ${NAMES[mine]}` : "Place this bet"}</button>{ask && <Choose onPick={choose} onClose={() => setAsk(false)} />}</>;
+  return <><button className={big ? "btn gold grow" : "btn mini"} onClick={() => (mine ? go(mine) : setAsk(true))}>{mine ? `Bet on ${NAMES[mine]}` : "Place this bet"}</button>{ask && <Choose onPick={choose} onClose={() => setAsk(false)} />}
+    {how && <Sheet title={`On ${NAMES[how.b]}`} onClose={() => setHow(null)}><p className="small soft">{all.length > 1 ? "Find each match and tap these. We copy the list for you." : "Find the match and tap this. We copy it for you."}</p>
+      <ol className="taps">{all.map((l) => <li key={l.id}><span>{l.home} v {l.away}</span>{l.place ? <span className="soft">{l.place.where}</span> : null}<b>{l.place?.tap ?? l.label}</b></li>)}</ol>
+      <a className="btn gold" href={how.url} target="_blank" rel="noopener noreferrer" onClick={() => { navigator.clipboard?.writeText(listText(all)).catch(() => undefined); }}>Copy and open {NAMES[how.b]}</a></Sheet>}</>;
 }
 export function BookmakerRow() {
   const { user, setUser, toast } = useApp(), [ask, setAsk] = useState(false);

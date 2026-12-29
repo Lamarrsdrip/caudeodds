@@ -48,18 +48,28 @@ def football_options(p: dict, odds: dict | None) -> list[dict]:
             ("1", "X", "2", "1X", "X2", "O15", "U15", "O25", "U25", "O35", "U35", "BTTS", "NOBTTS", "12")]
 
 
+def _halves(x: float, reach: float) -> list[float]:
+    """The .5 lines no further than `reach` from a bookmaker's line."""
+    return [k + .5 for k in range(math.floor(x - reach) - 1, math.ceil(x + reach) + 1) if abs(k + .5 - x) <= reach]
+
+
 def basketball_options(q: dict, odds: dict | None) -> list[dict]:
+    """Only bets people can really find. Bookmakers offer a handful of lines close to their own
+    one: on SportyBet about 3 points either way for the handicap and 7 for the total. We stay
+    well inside that. With no bookmaker line yet, only the winner is safe to name."""
     o, ph = odds or {}, float(q["p_home"])
+    known = lambda v: v is not None and v == v
     out = [_mk("H", ph, o.get("ml_h"), base="ML"), _mk("A", 1 - ph, o.get("ml_a"), base="ML")]
     m, sm, t, st = q["margin"], q["sd_m"], q["total"], q["sd_t"]
-    half = lambda x: math.floor(x) + .5
-    lines_h = {half(-m)} | {half(-m) + k for k in (-6, 6, 9, 12)}
-    for ln in sorted(lines_h):
-        p = p_cover(m, sm, ln)
-        out += [_mk(f"HH:{ln:g}", p, base="HC"), _mk(f"HA:{-ln:g}", 1 - p, base="HC")]
-    for ln in sorted({half(t)} | {half(t) + k for k in (-14, -10, 10, 14)}):
-        p = p_over(t, st, ln)
-        out += [_mk(f"O:{ln:g}", p, base="OU"), _mk(f"U:{ln:g}", 1 - p, base="OU")]
+    if known(o.get("spread")):
+        for ln in _halves(float(o["spread"]), 1.5):
+            if abs(ln) > 1:  # half a point is the same bet as the winner
+                p = p_cover(m, sm, ln)
+                out += [_mk(f"HH:{ln:g}", p, base="HC"), _mk(f"HA:{-ln:g}", 1 - p, base="HC")]
+    if known(o.get("total")):
+        for ln in _halves(float(o["total"]), 4.5)[::2]:
+            p = p_over(t, st, ln)
+            out += [_mk(f"O:{ln:g}", p, base="OU"), _mk(f"U:{ln:g}", 1 - p, base="OU")]
     return out
 
 

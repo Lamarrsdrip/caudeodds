@@ -1,6 +1,6 @@
 import nodemailer from "nodemailer";
 import * as webpush from "web-push";
-import { devices, getKv, picks, pushSubs, setKv, users } from "./db.js";
+import { devices, getKv, picks, pushSubs, setKv, slips, users } from "./db.js";
 import { env } from "./env.js";
 import { getSecret, getSettings } from "./settings.js";
 
@@ -55,7 +55,11 @@ export async function kickoffAlerts(at = Date.now()): Promise<number> {
   const now = new Date(at).toISOString(), soon = new Date(at + 30 * 60_000).toISOString();
   const due = await picks.find({ status: "open", kind: "daily", kickoff: { $gt: now, $lte: soon }, kick_alert: { $exists: false } }).sort({ kickoff: 1 }).toArray();
   const mine = [];
-  for (const p of due) if ((await picks.updateOne({ id: p["id"], kick_alert: { $exists: false } }, { $set: { kick_alert: now } })).modifiedCount) mine.push(p);
+  // The Picks page shows the Balanced slip, so on a day that has one, only its games ring.
+  const soonSlips = await slips.find({ key: "balanced", status: "open", "legs.kickoff": { $gt: now, $lte: soon } }).toArray();
+  for (const s of soonSlips) for (const l of s["legs"] as Record<string, any>[]) if (l["kickoff"] > now && l["kickoff"] <= soon && (await slips.updateOne({ id: s["id"], kicked: { $ne: l["id"] } }, { $addToSet: { kicked: l["id"] } })).modifiedCount) mine.push(l);
+  const covered = new Set((await slips.find({ key: "balanced", day: { $in: due.map((p) => p["day"]) } }, { projection: { day: 1 } }).toArray()).map((s) => s["day"]));
+  for (const p of due) if (!covered.has(p["day"]) && (await picks.updateOne({ id: p["id"], kick_alert: { $exists: false } }, { $set: { kick_alert: now } })).modifiedCount) mine.push(p);
   if (!mine.length) return 0;
   const first = mine[0]!, mins = Math.max(1, Math.round((Date.parse(first["kickoff"]) - at) / 60_000));
   await push("picks", mine.length === 1

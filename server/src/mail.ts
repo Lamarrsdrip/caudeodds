@@ -1,3 +1,4 @@
+import { place } from "./place.js";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { bets, getKv, dayOf, mails, nowIso, picks, setKv, slips, users, type User } from "./db.js";
 import { env } from "./env.js";
@@ -68,10 +69,12 @@ export async function makeMails(now = new Date()): Promise<void> {
   }
   if (s.mail.picks && hour >= 8 && hour < 18 && (await getKv("mail_picks_day", "")) !== day) {
     const [p, sl] = await Promise.all([picks.find({ day, kind: "daily", kickoff: { $gt: iso } }).sort({ p: -1 }).toArray(), slips.find({ day, status: "open", kickoff: { $gt: iso } }).sort({ price: 1 }).toArray()]);
-    if (p.length >= 3) {
+    const main = sl.find((x) => x["key"] === "balanced");
+    if (main || p.length >= 3) {
       await setKv("mail_picks_day", day);
-      const lines = [`${p.length} picks are ready. The strongest:`, ...p.slice(0, 5).map((x) => `${x["home"]} v ${x["away"]}: ${x["label"]}. Chance ${pct(x["p"])}, take it at ${x["min_odds"].toFixed(2)} or higher.`), ...sl.map((x) => `${x["name"]} slip: odds ${x["price"].toFixed(2)}, ${pct(x["p"])} chance all legs land.`), "No pick is certain. Only bet what you can afford to lose."];
-      await each({ access_until: { $gt: iso }, "notify.mail_picks": { $ne: false } }, (u) => queueMail(`picks:${day}:${u.id}`, { kind: "picks", user: u.id, to: u.email, subject: `Today's picks: ${p.length} ready`, lines, button: { text: "Open the picks", url: APP } }));
+      const legs = (main?.["legs"] ?? []) as Record<string, any>[];
+      const lines = main ? [`Today's ${legs.length} picks, odds ${main["price"].toFixed(2)} together:`, ...legs.map((l) => { const w = place(l["market"], l["home"], l["away"]); return `${l["home"]} v ${l["away"]}: ${w ? `${w.where}, ${w.tap}` : l["label"]}. Chance ${pct(l["p"])}.`; }), `All ${legs.length} must land to win. We give that a ${pct(main["p"])} chance.`, "No pick is certain. Only bet what you can afford to lose."] : [`${p.length} picks are ready. The strongest:`, ...p.slice(0, 5).map((x) => `${x["home"]} v ${x["away"]}: ${x["label"]}. Chance ${pct(x["p"])}, take it at ${x["min_odds"].toFixed(2)} or higher.`), ...sl.map((x) => `${x["name"]} slip: odds ${x["price"].toFixed(2)}, ${pct(x["p"])} chance all legs land.`), "No pick is certain. Only bet what you can afford to lose."];
+      await each({ access_until: { $gt: iso }, "notify.mail_picks": { $ne: false } }, (u) => queueMail(`picks:${day}:${u.id}`, { kind: "picks", user: u.id, to: u.email, subject: `Today's picks: ${main ? legs.length : p.length} ready`, lines, button: { text: "Open the picks", url: APP } }));
     }
   }
   if (s.mail.week && now.getUTCDay() === 1 && hour >= 9 && (await getKv("mail_week_day", "")) !== day) {

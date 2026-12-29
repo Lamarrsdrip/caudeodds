@@ -1,3 +1,4 @@
+import { placed } from "../place.js";
 import { randomBytes, randomInt, randomUUID } from "node:crypto";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { Document } from "mongodb";
@@ -126,24 +127,26 @@ export async function userRoutes(app: FastifyInstance) {
     const [p, s] = await Promise.all([picks.find({ day: d }, { projection: publicPick }).sort({ p: -1 }).toArray(), slips.find({ day: d }, { projection: { _id: 0 } }).sort({ price: 1 }).toArray()]);
     const daily = p.filter((x) => x["kind"] === "daily");
     const free = (await freePick(d))?.["id"];
-    const ids = p.map((x) => x["match_id"]);
-    const live = Object.fromEntries((await matches.find({ id: { $in: ids } }, { projection: { _id: 0, id: 1, state: 1, hs: 1, as: 1, clock: 1, grid: 1 } }).toArray()).map((m) => [m["id"], m]));
-    const show = (x: Document) => (open || x["id"] === free || !isOpen(x) ? { ...x, free: x["id"] === free, live: live[x["match_id"]] ?? null } : locked(x));
+    const ids = [...p.map((x) => x["match_id"]), ...s.flatMap((x) => x["legs"].map((l: Document) => l["id"]))];
+    const live = Object.fromEntries((await matches.find({ id: { $in: ids } }, { projection: { _id: 0, id: 1, state: 1, hs: 1, as: 1, clock: 1, grid: 1, reasons: 1 } }).toArray()).map((m) => [m["id"], m]));
+    // Slip legs show the same way as daily picks, with the same reasons and live score.
+    const leg = (l: Document) => { const { reasons, ...now } = live[l["id"]] ?? {}; return { ...placed(l), match_id: l["id"], reasons: reasons ?? [], live: live[l["id"]] ? now : null }; };
+    const show = (x: Document) => (open || x["id"] === free || !isOpen(x) ? { ...placed(x), free: x["id"] === free, live: live[x["match_id"]] ?? null } : locked(x));
     return { day: d, open, daily: daily.map(show), value: p.filter((x) => x["kind"] === "value").map(show),
-      slips: s.map((x) => (open || !isOpen(x) ? x : { id: x["id"], key: x["key"], name: x["name"], locked: true, price: x["price"], p: x["p"], count: x["legs"].length, status: x["status"] })) };
+      slips: s.map((x) => (open || !isOpen(x) ? { ...x, legs: x["legs"].map(leg) } : { id: x["id"], key: x["key"], name: x["name"], locked: true, price: x["price"], p: x["p"], count: x["legs"].length, status: x["status"] })) };
   });
   app.get("/api/matches", async (req) => {
     const u = await optionalUser(req), open = hasAccess(u);
     const q = z.object({ day: day.catch(dayOf()), sport: z.enum(["football", "basketball"]).optional().catch(undefined) }).parse(req.query);
     const rows = await matches.find({ day: q.day, ...(q.sport ? { sport: q.sport } : {}) }, { projection: { _id: 0, options: 0, form: 0, reasons: 0, scores: 0, grid: 0 } }).sort({ rank: 1, kickoff: 1 }).limit(700).toArray();
-    return { day: q.day, open, matches: rows.map((m) => (open ? m : { ...m, probs: null, pick: null, value: null, exp: null, corners: null, locked: true })) };
+    return { day: q.day, open, matches: rows.map((m) => (open ? { ...m, pick: placed(m["pick"], m) } : { ...m, probs: null, pick: null, value: null, exp: null, corners: null, locked: true })) };
   });
   app.get("/api/match/:id", async (req) => {
     const u = await mustUser(req);
     if (!hasAccess(u)) throw new HttpError(402, "Choose a plan to open this match");
     const m = await matches.findOne({ id: String((req.params as { id: string }).id) }, { projection: { _id: 0 } });
     if (!m) throw new HttpError(404, "That match is no longer listed");
-    return { match: m };
+    return { match: { ...m, pick: placed(m["pick"], m), options: m["options"].map((o: Record<string, unknown>) => placed(o, m)) } };
   });
 
   // --------------------------------------------------------------------- chat
