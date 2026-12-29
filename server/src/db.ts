@@ -2,7 +2,14 @@ import { MongoClient, type Collection, type Document } from "mongodb";
 import { env } from "./env.js";
 
 const discover = env.MONGO_URL.startsWith("mongodb+srv:") || /[?&]replicaSet=/i.test(env.MONGO_URL);
-const client = new MongoClient(env.MONGO_URL, { serverSelectionTimeoutMS: 10000, ignoreUndefined: true, ...(discover ? {} : { directConnection: true }) });
+/** Hosting panels often keep only one line, so base64 and a written-out \n both work. */
+export function pem(v: string): string {
+  const t = (v.includes("BEGIN CERTIFICATE") ? v : Buffer.from(v, "base64").toString("utf8")).replace(/\\n/g, "\n").trim();
+  if (!/^-----BEGIN CERTIFICATE-----[\s\S]+-----END CERTIFICATE-----$/.test(t)) throw new Error("MONGO_CA is not a certificate. Paste ca.pem, or the same file in base64.");
+  return t + "\n";
+}
+if (!env.DEV && !env.MONGO_CA && !/^mongodb\+srv:|[?&](tls|ssl)=true/i.test(env.MONGO_URL) && !/@?(127\.0\.0\.1|localhost)[:/]/.test(env.MONGO_URL)) console.warn("MONGO_URL has no tls=true: people's data would cross the internet unprotected. See LAUNCH.md.");
+const client = new MongoClient(env.MONGO_URL, { ...(env.MONGO_CA ? { tls: true, ca: pem(env.MONGO_CA) } : {}), serverSelectionTimeoutMS: 10000, ignoreUndefined: true, ...(discover ? {} : { directConnection: true }) });
 export const db = client.db(env.DB_NAME);
 
 export interface Notify { picks: boolean; results: boolean; mail_picks?: boolean; mail_week?: boolean }

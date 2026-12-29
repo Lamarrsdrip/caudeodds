@@ -9,6 +9,8 @@ function need(name: string, fallback: string): string {
 export const env = {
   DEV: dev,
   MONGO_URL: need("MONGO_URL", "mongodb://127.0.0.1:27017"),
+  /** The certificate that signed the database's own certificate, for a database on your own VPS. PEM text, or the same text in base64 on one line. */
+  MONGO_CA: process.env["MONGO_CA"] ?? "",
   DB_NAME: process.env["DB_NAME"] ?? "claudeodds",
   JWT_SECRET: need("JWT_SECRET", "local-only-secret"),
   /** Encrypts API keys saved from the admin panel. */
