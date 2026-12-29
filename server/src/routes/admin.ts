@@ -2,11 +2,14 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { AI_MODELS, call } from "../ai.js";
 import { check, endSession, hash, HttpError, ip, limit, mustAdmin, sha, startSession, token } from "../auth.js";
-import { audit, bets, chats, getKv, lagosDay, log, matches, nowIso, payments, picks, pushSubs, setKv, slips, users } from "../db.js";
+import { audit, bets, chats, getKv, lagosDay, log, mails, matches, nowIso, payments, picks, posts, pushSubs, setKv, slips, users } from "../db.js";
 import { sendIndexNow, urls, visitReport } from "../site/discover.js";
+import { queueQuietly } from "../mail.js";
+import { connected, disconnectX, startX, testPost, X_BACK } from "../social.js";
 import { push, sendEmail } from "../notify.js";
 import { bachsTest, fulfil } from "../payments.js";
 import { record } from "../record.js";
+import { SITE } from "../site/kit.js";
 import { getSecret, getSettings, saveSettings, SECRETS, secretState, setSecret, settingsSchema } from "../settings.js";
 
 const id = (r: { params: unknown }) => String((r.params as { id: string }).id);
@@ -73,6 +76,8 @@ export async function adminRoutes(app: FastifyInstance) {
       const { note } = z.object({ note: z.string().max(300).default("") }).parse(r.body ?? {});
       const u = await payments.updateOne({ id: id(r), status: "review" }, { $set: { status: "rejected", note, updated_at: nowIso() }, $unset: { proof: "" } });
       if (!u.modifiedCount) throw new HttpError(409, "That payment was already handled");
+      const p = (await payments.findOne({ id: id(r) }))!;
+      queueQuietly("rejected:" + p.id, { kind: "account", to: p.email, subject: "We could not confirm your payment", lines: [note || "We could not find this payment.", "If you did pay, send the correct reference and a receipt picture."], button: { text: "Send it again", url: SITE + "/app/plan" } });
       await log(who(r), "payment.reject", { id: id(r), note });
       return { ok: true };
     });
@@ -82,10 +87,12 @@ export async function adminRoutes(app: FastifyInstance) {
       return { day: d, picks: await picks.find({ day: d }, { projection: { _id: 0 } }).sort({ kind: 1, p: -1 }).toArray(), slips: await slips.find({ day: d }, { projection: { _id: 0 } }).toArray(), matches: await matches.countDocuments({ day: d }) };
     });
     a.post("/api/admin/slips/:id/code", async (r) => {
-      const { code } = z.object({ code: z.string().trim().toUpperCase().regex(/^[A-Z0-9]{0,16}$/, "Booking codes are letters and numbers only") }).parse(r.body);
-      const s = await slips.updateOne({ id: id(r), status: "open" }, { $set: { code: code || null } });
+      // Accept what people really copy: the code, or the whole share link.
+      const b = z.object({ code: z.string().trim().max(300).transform((s) => (/shareCode=([A-Za-z0-9]+)/.exec(s)?.[1] ?? s).toUpperCase()).pipe(z.string().regex(/^[A-Z0-9]{0,16}$/, "A SportyBet code has letters and numbers only")),
+        stake: z.string().trim().max(400).refine((s) => !s || /^https:\/\/(www\.)?stake\.(com|bet|games|pet|bz|mx|us|ca|com\.br|com\.co)\//.test(s), "Paste the share link from Stake").default("") }).parse(r.body);
+      const s = await slips.updateOne({ id: id(r), status: "open" }, { $set: { code: b.code || null, stake: b.stake || null } });
       if (!s.matchedCount) throw new HttpError(409, "That slip is already settled");
-      await log(who(r), "slip.code", { id: id(r), code });
+      await log(who(r), "slip.code", { id: id(r), code: b.code });
       return { ok: true };
     });
 
@@ -134,6 +141,11 @@ export async function adminRoutes(app: FastifyInstance) {
       await bachsTest();
       return { message: "Bachs accepted the key" };
     });
+    a.get("/api/admin/social", async () => ({ connected: await connected(), callback: X_BACK, posts: await posts.find({}, { projection: { _id: 0 } }).sort({ at: -1 }).limit(20).toArray(),
+      mail: { waiting: await mails.countDocuments({ status: "waiting" }), failed: await mails.countDocuments({ status: "failed", at: { $gte: new Date(Date.now() - 7 * 86_400_000).toISOString() } }), today: await getKv("mail_used", null) } }));
+    a.post("/api/admin/x/connect", async () => ({ url: await startX() }));
+    a.post("/api/admin/x/off", async (r) => { await disconnectX(); await log(who(r), "x.off"); return { ok: true }; });
+    a.post("/api/admin/social/test/:id", async (r) => { limit("socialtest", 6, 3600); const c = z.enum(["x", "telegram"]).parse(id(r)); await testPost(c); await log(who(r), "social.test", { name: c }); return { message: "Posted. Look at your " + (c === "x" ? "X account" : "channel") + "." }; });
     a.post("/api/admin/push", async (r) => {
       limit("push", 10, 3600);
       const b = z.object({ title: z.string().trim().min(1).max(60), body: z.string().trim().min(1).max(180) }).parse(r.body), sent = await push("all", { ...b, url: "/app" });

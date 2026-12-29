@@ -4,6 +4,8 @@ import { db, getKv, matches, nowIso, setKv } from "../db.js";
 import { env } from "../env.js";
 import { backtest, record } from "../record.js";
 import { getSettings } from "../settings.js";
+import { makeMails, sendWaiting } from "../mail.js";
+import { makePosts, sendPosts } from "../social.js";
 import { GUIDES } from "./guides.js";
 import { leagues, matchUrl, NAME, nice, pct, SITE } from "./kit.js";
 import { MARKET_SLUGS } from "./pages.js";
@@ -40,7 +42,7 @@ export async function urls(): Promise<{ loc: string; mod?: string }[]> {
   const ls = await leagues(), today = nowIso().slice(0, 10), from = new Date(Date.now() - 30 * 86_400_000).toISOString();
   const good = ls.filter((l) => (l.sport === "football" ? l.rank <= 18 : l.code === "NBA")).map((l) => l.code);
   const ms = await matches.find({ league: { $in: good }, kickoff: { $gte: from } }, { projection: { _id: 0, league: 1, slug: 1, home: 1, away: 1, kickoff: 1, updated_at: 1 } }).sort({ kickoff: -1 }).limit(20_000).toArray();
-  return [{ loc: "/", mod: today }, { loc: "/predictions", mod: today }, { loc: "/predictions/tomorrow", mod: today }, { loc: "/record", mod: today }, { loc: "/stats" }, { loc: "/how-it-works" }, { loc: "/guides" }, { loc: "/tools/slip-calculator" }, { loc: "/tools/odds-checker" }, { loc: "/safe" }, { loc: "/terms" },
+  return [{ loc: "/", mod: today }, { loc: "/predictions", mod: today }, { loc: "/predictions/tomorrow", mod: today }, { loc: "/record", mod: today }, { loc: "/test" }, { loc: "/stats" }, { loc: "/how-it-works" }, { loc: "/guides" }, { loc: "/tools/slip-calculator" }, { loc: "/tools/odds-checker" }, { loc: "/safe" }, { loc: "/terms" },
     ...MARKET_SLUGS.map((s) => ({ loc: "/markets/" + s })), ...GUIDES.map((g) => ({ loc: "/guides/" + g.slug, mod: g.updated })), ...ls.filter((l) => l.stat).map((l) => ({ loc: "/predictions/" + l.slug, mod: today })), ...ms.map((m) => ({ loc: matchUrl(m), mod: String(m["updated_at"] ?? m["kickoff"]).slice(0, 10) }))];
 }
 export const sitemap = async () => `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${(await urls()).map((u) => `<url><loc>${SITE}${u.loc}</loc>${u.mod ? `<lastmod>${u.mod}</lastmod>` : ""}</url>`).join("")}</urlset>`;
@@ -72,6 +74,7 @@ ${b ? `- Past-season test (${b["from"]} to ${b["to"]}): ${pct(b["daily_hit"])} o
 - [Predictions today](${SITE}/predictions): every game with the chance of each result
 - [Predictions tomorrow](${SITE}/predictions/tomorrow)
 - [Record](${SITE}/record): live results and the past-season test
+- [The test](${SITE}/test): all past-season picks, won and lost, with a CSV download
 - [League stats](${SITE}/stats): goals, over 2.5, both teams to score and home wins by league
 - [How it works](${SITE}/how-it-works)
 
@@ -108,5 +111,6 @@ export async function sendIndexNow(all = false): Promise<{ sent: number; status:
   await setKv("indexnow_last", { at: nowIso(), sent: batch.length, status });
   return { sent: batch.length, status };
 }
+const quiet = (e: unknown) => console.warn("job:", (e as Error).message);
 let timers: NodeJS.Timeout[] = [];
-export function startJobs(): void { timers = [setInterval(() => void flushVisits().catch(() => undefined), 30_000), setInterval(() => void sendIndexNow().catch(() => undefined), 3600_000)]; timers.forEach((t) => t.unref()); }
+export function startJobs(): void { timers = [setInterval(() => void makeMails().catch(quiet), 600_000), setInterval(() => void sendWaiting().catch(quiet), 60_000), setInterval(() => void makePosts().catch(quiet), 300_000), setInterval(() => void sendPosts().catch(quiet), 60_000), setInterval(() => void flushVisits().catch(() => undefined), 30_000), setInterval(() => void sendIndexNow().catch(() => undefined), 3600_000)]; timers.forEach((t) => t.unref()); }

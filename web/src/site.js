@@ -1,4 +1,5 @@
 import "./style.css";
+import "./feel.js";
 const $ = (s, el = document) => [...el.querySelectorAll(s)];
 // Kick-off times in the reader's own clock.
 for (const t of $("time[data-t=hour]")) t.textContent = new Date(t.dateTime).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
@@ -43,3 +44,8 @@ for (const f of $("[data-tool]")) {
   });
   run();
 }
+for (const b of $("[data-unsub]")) b.onclick = async () => {
+  const note = document.querySelector("[data-unsub-note]"), r = await fetch("/api/unsubscribe?" + b.dataset.unsub, { method: "POST" }).catch(() => null);
+  note.hidden = false; note.textContent = r?.ok ? "Done. You will not get them again." : "That link did not work. You can also turn emails off under Me in the app.";
+  if (r?.ok) b.remove();
+};

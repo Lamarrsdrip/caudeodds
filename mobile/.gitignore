@@ -1,0 +1,9 @@
+node_modules/
+.expo/
+dist/
+*.keystore
+*.p8
+*.p12
+*.jks
+google-services.json
+GoogleService-Info.plist

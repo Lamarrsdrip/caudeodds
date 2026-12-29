@@ -1,0 +1,54 @@
+{
+  "expo": {
+    "name": "ClaudeOdds",
+    "slug": "claudeodds",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "scheme": "claudeodds",
+    "userInterfaceStyle": "light",
+    "backgroundColor": "#FFFFFF",
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.claudeodds.app",
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
+      }
+    },
+    "android": {
+      "package": "com.claudeodds.app",
+      "adaptiveIcon": {
+        "backgroundColor": "#0C1A33",
+        "foregroundImage": "./assets/android-icon.png"
+      },
+      "permissions": [
+        "POST_NOTIFICATIONS"
+      ]
+    },
+    "plugins": [
+      "expo-secure-store",
+      "expo-font",
+      "expo-web-browser",
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/notification.png",
+          "color": "#0C1A33"
+        }
+      ],
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash.png",
+          "imageWidth": 130,
+          "resizeMode": "contain",
+          "backgroundColor": "#0C1A33"
+        }
+      ],
+      "expo-status-bar"
+    ],
+    "extra": {
+      "site": "https://claudeodds.com"
+    }
+  }
+}

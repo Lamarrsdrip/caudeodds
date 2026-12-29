@@ -2,7 +2,7 @@ import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import { HttpError } from "./auth.js";
 import { log, nowIso, payments, users, type Payment, type User } from "./db.js";
 import { env } from "./env.js";
-import { sendQuietly } from "./notify.js";
+import { queueQuietly } from "./mail.js";
 import { getSecret, getSettings } from "./settings.js";
 
 /** Gives the days once and only once, however many times it is called. */
@@ -18,7 +18,7 @@ export async function fulfil(id: string, by: string): Promise<boolean> {
   if (!r.modifiedCount) return false;
   await log(by, "payment.paid", { id, email: p.email, amount: p.amount, currency: p.currency });
   const u = await users.findOne({ id: p.user_id });
-  sendQuietly(p.email, "Your ClaudeOdds access is on", [`Payment received, thank you. Your ${p.plan_name} plan runs until ${u?.access_until?.slice(0, 10)}.`], { text: "Open today's picks", url: env.SITE_URL + "/app" });
+  queueQuietly("paid:" + id, { kind: "account", to: p.email, subject: "Payment received, your access is on", lines: [`Thank you. Your ${p.plan_name} plan runs until ${u?.access_until?.slice(0, 10)}.`, `Paid: ${p.currency === "NGN" ? "₦" : "$"}${p.amount}. Reference: ${p.id}.`], button: { text: "Open today's picks", url: env.SITE_URL + "/app" } });
   return true;
 }
 
@@ -39,7 +39,8 @@ export async function manualPayment(u: User, b: { plan_id: string; method: "bank
   if (b.method === "crypto" && await payments.countDocuments({ method: "crypto", reference: b.reference, status: { $ne: "rejected" } })) throw new HttpError(409, "That transaction was already submitted");
   const p = row(u, plan, { method: b.method, currency: b.method === "bank" ? "NGN" : "USD", amount: b.method === "bank" ? plan.ngn : plan.usd, status: "review", sender: b.sender, reference: b.reference, network: b.network, proof: b.proof });
   await payments.insertOne({ ...p });
-  if (env.ADMIN_EMAIL) sendQuietly(env.ADMIN_EMAIL, "New payment to check", [`${u.email} sent ${p.currency} ${p.amount} by ${p.method}. Reference: ${p.reference}`], { text: "Open payments", url: env.SITE_URL + "/admin/payments" });
+  if (env.ADMIN_EMAIL) queueQuietly("check:" + p.id, { kind: "account", to: env.ADMIN_EMAIL, subject: "New payment to check", lines: [`${u.email} sent ${p.currency} ${p.amount} by ${p.method}. Reference: ${p.reference}`], button: { text: "Open payments", url: env.SITE_URL + "/admin/payments" } });
+  queueQuietly("sent:" + p.id, { kind: "account", to: u.email, subject: "We are checking your payment", lines: [`We got your note for ${p.currency === "NGN" ? "₦" : "$"}${p.amount}. You get another email as soon as your access is on.`] });
   return p;
 }
 

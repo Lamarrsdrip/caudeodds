@@ -12,15 +12,17 @@ export const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 export const token = (n = 24) => randomBytes(n).toString("base64url");
 
 const NAME = { user: "co_session", admin: "co_admin" } as const;
-export function startSession(reply: FastifyReply, u: User, kind: "user" | "admin"): void {
-  const days = kind === "admin" ? 1 : 30;
-  reply.setCookie(NAME[kind], jwt.sign({ sub: u.id, kind, v: u.session }, env.JWT_SECRET, { algorithm: "HS256", expiresIn: `${days}d` }),
+/** Browsers keep the session in a cookie. The phone app gets it back as text and stores it in the phone's keychain. */
+export function startSession(reply: FastifyReply, u: User, kind: "user" | "admin"): string {
+  const days = kind === "admin" ? 1 : 30, t = jwt.sign({ sub: u.id, kind, v: u.session }, env.JWT_SECRET, { algorithm: "HS256", expiresIn: `${days}d` });
+  reply.setCookie(NAME[kind], t,
     { httpOnly: true, secure: env.COOKIE_SECURE, sameSite: "strict", path: "/", maxAge: days * 86400 });
+  return t;
 }
 export const endSession = (reply: FastifyReply, kind: "user" | "admin") => reply.clearCookie(NAME[kind], { path: "/" });
 
 async function read(req: FastifyRequest, kind: "user" | "admin"): Promise<User | null> {
-  const t = req.cookies[NAME[kind]];
+  const bearer = kind === "user" ? /^Bearer (.+)$/.exec(req.headers.authorization ?? "")?.[1] : undefined, t = bearer ?? req.cookies[NAME[kind]];
   if (!t) return null;
   try {
     const p = jwt.verify(t, env.JWT_SECRET, { algorithms: ["HS256"] }) as { sub: string; kind: string; v: number };

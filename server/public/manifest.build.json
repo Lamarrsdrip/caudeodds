@@ -1,18 +1,9 @@
 {
-  "_style-DSFzn-jd.css": {
-    "file": "assets/style-DSFzn-jd.css",
-    "src": "_style-DSFzn-jd.css"
-  },
-  "index.html": {
-    "file": "assets/main-D18m5WIS.js",
-    "name": "main",
-    "src": "index.html",
-    "isEntry": true,
-    "dynamicImports": [
-      "src/admin.jsx"
-    ],
+  "_style-CwRkOv3N.js": {
+    "file": "assets/style-CwRkOv3N.js",
+    "name": "style",
     "css": [
-      "assets/style-DSFzn-jd.css"
+      "assets/style-DhYY8717.css"
     ],
     "assets": [
       "assets/archivo-latin-ext-wdth-normal-DoIm6L5f.woff2",
@@ -20,6 +11,22 @@
       "assets/archivo-latin-wdth-normal-BiZWqQLQ.woff2",
       "assets/archivo-extra-wdth-normal-BQFh15pT.woff2",
       "assets/libre-caslon-display-latin-400-normal-C-4z4TZa.woff2"
+    ]
+  },
+  "_style-DhYY8717.css": {
+    "file": "assets/style-DhYY8717.css",
+    "src": "_style-DhYY8717.css"
+  },
+  "index.html": {
+    "file": "assets/main-DscufQ1o.js",
+    "name": "main",
+    "src": "index.html",
+    "isEntry": true,
+    "imports": [
+      "_style-CwRkOv3N.js"
+    ],
+    "dynamicImports": [
+      "src/admin.jsx"
     ]
   },
   "node_modules/@fontsource-variable/archivo/files/archivo-extra-wdth-normal.woff2": {
@@ -43,7 +50,7 @@
     "src": "node_modules/@fontsource/libre-caslon-display/files/libre-caslon-display-latin-400-normal.woff2"
   },
   "src/admin.jsx": {
-    "file": "assets/admin-Gr1S7_GD.js",
+    "file": "assets/admin-rGHtMAYa.js",
     "name": "admin",
     "src": "src/admin.jsx",
     "isDynamicEntry": true,
@@ -52,19 +59,12 @@
     ]
   },
   "src/site.js": {
-    "file": "assets/site-DAtALmCn.js",
+    "file": "assets/site-DAcdL4lY.js",
     "name": "site",
     "src": "src/site.js",
     "isEntry": true,
-    "css": [
-      "assets/style-DSFzn-jd.css"
-    ],
-    "assets": [
-      "assets/archivo-latin-ext-wdth-normal-DoIm6L5f.woff2",
-      "assets/archivo-vietnamese-wdth-normal-C1wPPP73.woff2",
-      "assets/archivo-latin-wdth-normal-BiZWqQLQ.woff2",
-      "assets/archivo-extra-wdth-normal-BQFh15pT.woff2",
-      "assets/libre-caslon-display-latin-400-normal-C-4z4TZa.woff2"
+    "imports": [
+      "_style-CwRkOv3N.js"
     ]
   }
 }

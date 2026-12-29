@@ -5,10 +5,11 @@ const discover = env.MONGO_URL.startsWith("mongodb+srv:") || /[?&]replicaSet=/i.
 const client = new MongoClient(env.MONGO_URL, { serverSelectionTimeoutMS: 10000, ignoreUndefined: true, ...(discover ? {} : { directConnection: true }) });
 export const db = client.db(env.DB_NAME);
 
+export interface Notify { picks: boolean; results: boolean; mail_picks?: boolean; mail_week?: boolean }
 export interface User {
   id: string; email: string; email_key: string; name: string; password_hash: string; role: "user" | "admin";
   created_at: string; access_until: string | null; plan: "trial" | "paid" | "none"; session: number; disabled?: boolean;
-  device?: string; ref_code: string; referred_by?: string | null; credited: string[]; notify: { picks: boolean; results: boolean };
+  device?: string; ref_code: string; referred_by?: string | null; credited: string[]; notify: Notify; bookmaker?: "sportybet" | "stake" | null; mailed?: Record<string, string>; seen_on?: string[];
   stake_limit?: number | null; last_seen?: string; reset?: { hash: string; until: string; tries: number } | null;
 }
 export interface Payment {
@@ -25,6 +26,9 @@ export const bets: Collection<Document> = db.collection("bets");
 export const chats: Collection<Document> = db.collection("chats");
 export const kv = db.collection<Document & { _id: string }>("kv");
 export const pushSubs: Collection<Document> = db.collection("push_subs");
+export const devices: Collection<Document> = db.collection("devices");
+export const mails: Collection<Document> = db.collection("mails");
+export const posts: Collection<Document> = db.collection("posts");
 export const audit: Collection<Document> = db.collection("audit");
 
 export async function connect(): Promise<void> {
@@ -36,7 +40,7 @@ export async function connect(): Promise<void> {
     picks.createIndex({ id: 1 }, { unique: true }), picks.createIndex({ day: -1, kind: 1 }), picks.createIndex({ status: 1, kickoff: -1 }),
     slips.createIndex({ id: 1 }, { unique: true }), slips.createIndex({ day: -1 }),
     bets.createIndex({ user_id: 1, created_at: -1 }), bets.createIndex({ status: 1, pick_id: 1 }), chats.createIndex({ user_id: 1, at: 1 }),
-    pushSubs.createIndex({ endpoint: 1 }, { unique: true }), audit.createIndex({ at: -1 }),
+    pushSubs.createIndex({ endpoint: 1 }, { unique: true }), audit.createIndex({ at: -1 }), devices.createIndex({ token: 1 }, { unique: true }), devices.createIndex({ user_id: 1 }), mails.createIndex({ key: 1 }, { unique: true }), mails.createIndex({ status: 1, rank: 1, at: 1 }), posts.createIndex({ key: 1 }, { unique: true }), posts.createIndex({ at: -1 }),
   ]);
 }
 export const close = () => client.close();

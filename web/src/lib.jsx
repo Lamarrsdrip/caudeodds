@@ -11,19 +11,21 @@ export async function api(path, body, method) {
 }
 export const Ctx = createContext(null);
 export const useApp = () => useContext(Ctx);
-/** Loads a path, keeps the old data while refreshing, and can poll. */
+const kept = new Map();
+export const forget = () => kept.clear();
+/** Shows what it had last time at once, then refreshes quietly. Can also poll. */
 export function useLoad(path, every) {
-  const [s, set] = useState({ path: null, data: null, error: null });
-  const live = useRef(path);
+  const [s, set] = useState({ path, data: kept.get(path) ?? null, error: null }), live = useRef(path);
   live.current = path;
-  const load = useCallback(() => path && api(path).then((data) => live.current === path && set({ path, data, error: null }), (error) => live.current === path && set((o) => ({ path, data: o.path === path ? o.data : null, error }))), [path]);
+  const load = useCallback(() => path && api(path).then((data) => { kept.set(path, data); if (live.current === path) set({ path, data, error: null }); }, (error) => { if (error.code === 401 || error.code === 402) kept.delete(path); if (live.current === path) set((o) => ({ path, data: kept.get(path) ?? null, error })); }), [path]);
   useEffect(() => {
     load();
     if (!every) return undefined;
-    const t = setInterval(() => document.visibilityState === "visible" && load(), every * 1000);
-    return () => clearInterval(t);
+    const go = () => document.visibilityState === "visible" && load(), t = setInterval(go, every * 1000);
+    document.addEventListener("visibilitychange", go);
+    return () => { clearInterval(t); document.removeEventListener("visibilitychange", go); };
   }, [load, every]);
-  return { data: s.path === path ? s.data : null, error: s.path === path ? s.error : null, reload: load };
+  return { data: s.path === path ? s.data : kept.get(path) ?? null, error: s.path === path ? s.error : null, reload: load };
 }
 export const pct = (p) => (p == null ? "–" : Math.round(p * 100) + "%");
 export const money = (n, c = "NGN") => (c === "NGN" ? "₦" + Math.round(n).toLocaleString("en-NG") : "$" + Number(n).toLocaleString("en-US", { minimumFractionDigits: n % 1 ? 2 : 0 }));
@@ -33,11 +35,11 @@ export const lagosDay = (add = 0) => new Date(Date.now() + 3600e3 + add * 864e5)
 export const ago = (iso) => { if (!iso) return "never"; const m = Math.round((Date.now() - Date.parse(iso)) / 6e4); return m < 1 ? "just now" : m < 60 ? m + " min ago" : m < 1440 ? Math.round(m / 60) + " h ago" : Math.round(m / 1440) + " days ago"; };
 export const daysLeft = (iso) => Math.max(0, Math.ceil((Date.parse(iso) - Date.now()) / 864e5));
 
-export function Bar({ p, price, sport }) {
+export function Bar({ p, price }) {
   const need = price > 1 ? 1 / price : null;
-  return <div className="bar" role="img" aria-label={`Chance ${pct(p)}${need ? `, the price needs ${pct(need)}` : ""}`}><i className={sport} style={{ width: p * 100 + "%" }} />{need && need < 1 && <b style={{ left: need * 100 + "%" }} />}</div>;
+  return <div className="bar" role="img" aria-label={`Chance ${pct(p)}${need ? `, the price needs ${pct(need)}` : ""}`}><i style={{ width: p * 100 + "%" }} />{need && need < 1 && <b style={{ left: need * 100 + "%" }} />}</div>;
 }
-export const Spin = () => <div className="spin" role="status" aria-label="Loading" />;
+export const Spin = () => <div className="skel" role="status" aria-label="Loading" style={{ padding: "14px 0" }}><i /><i /><i /></div>;
 export const Empty = ({ title, children }) => <div className="card empty"><b>{title}</b>{children}</div>;
 export const Fail = ({ error, retry }) => <div className="card empty"><b>{error.message}</b><button className="link" onClick={retry}>Try again</button></div>;
 export function Seg({ value, onChange, options, label }) {

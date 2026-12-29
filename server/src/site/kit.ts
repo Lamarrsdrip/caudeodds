@@ -32,28 +32,21 @@ export const leagueSlug = (code: string) => { const l = shipped.leagues.find((x)
 export const matchUrl = (m: Record<string, any>) => `/predictions/${leagueSlug(m["league"])}/${m["slug"] ?? matchSlug(m as never)}`;
 
 // ---------------------------------------------------------------- drawings
-const KITS: [string, string][] = [["#c8102e", "#f7e9ea"], ["#0b4ea2", "#dbe7fb"], ["#6cabdd", "#1c2c5b"], ["#f2b514", "#231f20"], ["#0a7d43", "#f2d64b"], ["#7a263a", "#8fd0ee"], ["#d7343a", "#171313"], ["#5a2d81", "#e0d5ec"], ["#f0803c", "#0f4c8a"], ["#1a2f66", "#f4f4f4"], ["#147f86", "#f3e9d7"], ["#8c2f39", "#f0c33c"]];
-/** Team badge: the club logo when the feed has one, else a shield cut by our slash. */
-export function crest(name: string, logo?: string | null, size = 26): string {
-  if (logo) return `<img class="crest" src="${esc(logo)}" alt="" width="${size}" height="${size}" loading="lazy" style="width:${size}px;height:${size}px">`;
-  let h = 7;
-  for (const c of name) h = (h * 31 + c.codePointAt(0)!) >>> 0;
-  const [a, b] = KITS[h % KITS.length]!, id = "k" + h.toString(36) + size, words = name.replace(/\b(FC|CF|AC|AS|SC|SV|1\.)\b/g, "").trim().split(/\s+/), init = (words.length > 1 ? words[0]![0]! + words[1]![0]! : name.slice(0, 2)).toUpperCase();
-  return `<svg class="crest" width="${size}" height="${size}" viewBox="0 0 40 44" aria-hidden="true"><clipPath id="${id}"><path d="M20 1 38 6v17c0 10-8 16-18 20C10 39 2 33 2 23V6z"/></clipPath><g clip-path="url(#${id})"><path d="M0 0h40v44H0z" fill="${a}"/><path d="M27 0h13v44H9z" fill="${b}"/></g><path d="M20 1 38 6v17c0 10-8 16-18 20C10 39 2 33 2 23V6z" fill="none" stroke="#0c1a33" stroke-opacity=".22" stroke-width="1.6"/><text x="20" y="27" text-anchor="middle" font-size="14.5" font-weight="700" fill="#fff" stroke="#0c1a33" stroke-width="3" paint-order="stroke" stroke-linejoin="round">${esc(init)}</text></svg>`;
+const initials = (name: string) => { const w = name.replace(/\b(FC|CF|AC|AS|SC|SV|1\.)\b/g, "").trim().split(/\s+/); return (w.length > 1 ? w[0]![0]! + w[1]![0]! : name.slice(0, 2)).toUpperCase(); };
+/** The club's logo from the feed, or a plain disc with its initials. */
+export function crest(name: string, logo?: string | null, size = 24): string {
+  if (logo) return `<img class="crest" src="${esc(logo)}" alt="" width="${size}" height="${size}" loading="lazy">`;
+  return `<svg class="crest" width="${size}" height="${size}" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="19.5" fill="#e6e9ee"/><text x="20" y="25.5" text-anchor="middle" font-family="Archivo" font-size="15" font-weight="700" fill="#465266">${esc(initials(name))}</text></svg>`;
 }
 export function poisson(h: number, a: number): number[][] {
   const f = [1, 1, 2, 6, 24, 120], p = (l: number, k: number) => (Math.exp(-l) * l ** k) / f[k]!;
   return Array.from({ length: 6 }, (_, i) => Array.from({ length: 6 }, (_, j) => Math.round(p(h, i) * p(a, j) * 1000)));
 }
-/** The score map: every scoreline from 0-0 to 5-5, brighter when more likely. */
+/** The score map: every scoreline from 0-0 to 5-5, darker when likelier. */
 export function scoreMap(grid: number[][], home: string, away: string): string {
-  const max = Math.max(...grid.flat()), cells = grid.map((r, i) => r.map((v, j) => {
-    const s = Math.sqrt(v / max), kind = i > j ? "h" : i === j ? "d" : "a";
-    return `<i class="${kind}${v === max ? " top" : ""}" style="--s:${s.toFixed(2)};--n:${i + j}">${v === max || v >= max * 0.55 ? `${i}–${j}` : ""}</i>`;
-  }).join("")).join(""), top = grid.flat().indexOf(max);
-  return `<figure class="smap" role="img" aria-label="Score map. Likeliest score: ${esc(home)} ${Math.floor(top / 6)}, ${esc(away)} ${top % 6}"><div class="cells">${cells}</div><figcaption><span><b class="h"></b>${esc(home)}</span><span><b class="d"></b>Draw</span><span><b class="a"></b>${esc(away)}</span></figcaption></figure>`;
+  const max = Math.max(...grid.flat()), top = grid.flat().indexOf(max);
+  return `<figure class="smap" role="img" aria-label="Score map. Likeliest score: ${esc(home)} ${Math.floor(top / 6)}, ${esc(away)} ${top % 6}"><div class="cells">${grid.map((r, i) => r.map((v, j) => { const s = v / max; return `<i class="${i === j ? "d" : ""}${s > 0.45 ? " dk" : ""}${i * 6 + j === top ? " top" : ""}" style="--s:${s.toFixed(2)}">${s >= 0.3 ? `${i}–${j}` : ""}</i>`; }).join("")).join("")}</div><figcaption>Darker means likelier. ${esc(home)} goals go down, ${esc(away)} goals go across.</figcaption></figure>`;
 }
-export const PITCH = `<svg class="pitch" viewBox="0 0 1200 520" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2"><path d="M-160 520 250 96h700l410 424M600 96v424M59 293h1082"/><ellipse cx="600" cy="262" rx="150" ry="58"/><ellipse cx="600" cy="262" rx="5" ry="2.4" fill="currentColor"/><path d="M395 96 366 142h468l-29-46M480 96l-11 20h262l-11-20M523 142q77 32 154 0"/><path d="M130 520 268 402h664l138 118"/></g></svg>`;
 export const formDots = (f: unknown[][]) => `<span class="formdots">${f.map((g) => `<span class="${esc(g[0])}">${esc(g[0])}</span>`).join("")}</span>`;
 export const tri = (p: { h: number; d?: number; a: number }, home: string, away: string, sport = "football") => {
   const cells: [string, number, string][] = p.d == null ? [["h", p.h, home], ["a", p.a, away]] : [["h", p.h, home], ["d", p.d, "Draw"], ["a", p.a, away]];
@@ -68,12 +61,13 @@ let assets: { css: string; js: string; fonts: string[] } | null = null;
 function files() {
   if (assets) return assets;
   try {
-    const m = JSON.parse(readFileSync(new URL("../../public/manifest.build.json", import.meta.url), "utf8")) as Record<string, { file: string; css?: string[]; assets?: string[] }>;
-    const e = m["src/site.js"]!;
-    return (assets = { css: "/" + e.css![0], js: "/" + e.file, fonts: Object.values(m).map((x) => x.file).concat(Object.values(m).flatMap((x) => x.assets ?? [])).filter((f, i, a) => /(archivo-latin-wdth|caslon-display-latin-400).*woff2$/.test(f) && a.indexOf(f) === i) });
+    const m = JSON.parse(readFileSync(new URL("../../public/manifest.build.json", import.meta.url), "utf8")) as Record<string, { file: string; css?: string[]; assets?: string[]; imports?: string[] }>;
+    const e = m["src/site.js"]!, css = e.css?.[0] ?? (e.imports ?? []).flatMap((i) => m[i]?.css ?? [])[0]; // the build may move shared styles into their own chunk
+    if (!css) throw new Error("No stylesheet in the web build");
+    return (assets = { css: "/" + css, js: "/" + e.file, fonts: Object.values(m).map((x) => x.file).concat(Object.values(m).flatMap((x) => x.assets ?? [])).filter((f, i, a) => /(archivo-latin-wdth|caslon-display-latin-400).*woff2$/.test(f) && a.indexOf(f) === i) });
   } catch { return { css: "", js: "", fonts: [] as string[] }; }
 }
-const NAV: [string, string][] = [["/predictions", "Predictions"], ["/stats", "Stats"], ["/guides", "Guides"], ["/record", "Record"]];
+const NAV: [string, string][] = [["/predictions", "Predictions"], ["/record", "Record"], ["/stats", "Stats"], ["/guides", "Guides"]];
 export const ORG = { "@type": "Organization", "@id": SITE + "/#org", name: NAME, url: SITE + "/", logo: SITE + "/icon-512.png", description: "Football and NBA predictions with the real chance of each pick and a public record of every result." };
 const json = (o: object) => JSON.stringify(o).replace(/</g, "\\u003c");
 
@@ -82,14 +76,14 @@ export async function render(p: Page): Promise<string> {
   const graph: object[] = [ORG, { "@type": "WebSite", "@id": SITE + "/#site", url: SITE + "/", name: NAME, inLanguage: "en", publisher: { "@id": SITE + "/#org" } },
     { "@type": "WebPage", "@id": url, url, name: p.title, description: p.description, isPartOf: { "@id": SITE + "/#site" }, inLanguage: "en", ...(p.modified ? { dateModified: p.modified } : {}) }, ...(p.ld ?? [])];
   if (p.crumbs) graph.push({ "@type": "BreadcrumbList", itemListElement: [["Home", "/"], ...p.crumbs, [p.title, p.path]].map(([name, path], i) => ({ "@type": "ListItem", position: i + 1, name, item: SITE + path })) });
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>${esc(p.title.includes(NAME) || p.title.length > 53 ? p.title : `${p.title} | ${NAME}`)}</title><meta name="description" content="${esc(p.description)}">
-<link rel="canonical" href="${esc(url)}"><meta name="robots" content="${p.index === false ? "noindex, follow" : "index, follow, max-image-preview:large, max-snippet:-1"}"><meta name="theme-color" content="#081225">
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"><title>${esc(p.title.includes(NAME) || p.title.length > 53 ? p.title : `${p.title} | ${NAME}`)}</title><meta name="description" content="${esc(p.description)}">
+<link rel="canonical" href="${esc(url)}"><meta name="robots" content="${p.index === false ? "noindex, follow" : "index, follow, max-image-preview:large, max-snippet:-1"}"><meta name="theme-color" content="#0c1a33">
 <meta property="og:type" content="${p.type ?? "website"}"><meta property="og:site_name" content="${NAME}"><meta property="og:title" content="${esc(p.title)}"><meta property="og:description" content="${esc(p.description)}"><meta property="og:url" content="${esc(url)}"><meta property="og:image" content="${esc(img)}"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image"><meta name="rating" content="adult-gambling">
 ${v.google ? `<meta name="google-site-verification" content="${esc(v.google)}">` : ""}${v.bing ? `<meta name="msvalidate.01" content="${esc(v.bing)}">` : ""}<link rel="icon" href="/favicon.png"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><link rel="manifest" href="/manifest.json"><link rel="alternate" type="text/markdown" href="${esc(p.path === "/" ? "/index.md" : p.path + ".md")}">
 ${f.fonts.map((x) => `<link rel="preload" href="/${x}" as="font" type="font/woff2" crossorigin>`).join("")}${f.css ? `<link rel="stylesheet" href="${f.css}"><script type="module" src="${f.js}"></script>` : ""}<script type="application/ld+json">${json({ "@context": "https://schema.org", "@graph": graph })}</script></head><body class="site">
 <a class="skip" href="#main">Skip to content</a><header class="top"><div class="in"><a href="/" class="brand"><img src="/mark.png" alt="" width="30" height="30">Claude<em>Odds</em></a><nav class="nav row" aria-label="Main">${NAV.map(([h, t]) => `<a href="${h}"${p.path.startsWith(h) ? ' class="active" aria-current="page"' : ""}>${t}</a>`).join("")}</nav><span class="row"><a class="btn line mini ondark" href="/login" data-guest>Sign in</a><a class="btn gold mini" href="/join" data-cta>Start free</a></span></div><nav class="subnav" aria-label="Sections">${NAV.map(([h, t]) => `<a href="${h}"${p.path.startsWith(h) ? ' class="active"' : ""}>${t}</a>`).join("")}</nav></header>
 <main id="main" class="${p.wide ? "" : "main narrow"}">${p.crumbs ? `<nav class="crumbs" aria-label="Breadcrumb"><a href="/">Home</a>${p.crumbs.map(([n, h]) => `<a href="${h}">${esc(n)}</a>`).join("")}</nav>` : ""}${p.body}</main>
-<footer class="foot"><div class="cols4"><section><h2>Predictions</h2><a href="/predictions">Today</a><a href="/predictions/tomorrow">Tomorrow</a><a href="/predictions/england-premier-league">Premier League</a><a href="/predictions/nba">NBA</a></section><section><h2>Markets</h2><a href="/markets/over-2-5-goals">Over 2.5 goals</a><a href="/markets/over-1-5-goals">Over 1.5 goals</a><a href="/markets/both-teams-to-score">Both teams to score</a><a href="/markets/double-chance">Double chance</a></section><section><h2>Free tools</h2><a href="/tools/slip-calculator">Slip calculator</a><a href="/tools/odds-checker">Odds checker</a><a href="/stats">League stats</a><a href="/guides">Guides</a></section><section><h2>${NAME}</h2><a href="/how-it-works">How it works</a><a href="/record">Record</a><a href="/safe">Play safe</a><a href="/terms">Terms and privacy</a></section></div><div><p>18+ only. ${NAME} gives information, it does not take bets. No pick is certain. Only bet what you can afford to lose.</p><p>Made by emriz.eth</p></div></footer></body></html>`;
+<footer class="foot"><div class="cols4"><section><h2>Predictions</h2><a href="/predictions">Today</a><a href="/predictions/tomorrow">Tomorrow</a><a href="/predictions/england-premier-league">Premier League</a><a href="/predictions/nba">NBA</a></section><section><h2>Markets</h2><a href="/markets/over-2-5-goals">Over 2.5 goals</a><a href="/markets/over-1-5-goals">Over 1.5 goals</a><a href="/markets/both-teams-to-score">Both teams to score</a><a href="/markets/double-chance">Double chance</a></section><section><h2>Free tools</h2><a href="/tools/slip-calculator">Slip calculator</a><a href="/tools/odds-checker">Odds checker</a><a href="/stats">League stats</a><a href="/guides">Guides</a></section><section><h2>${NAME}</h2><a href="/how-it-works">How it works</a><a href="/record">Record</a><a href="/test">The 10,475-pick test</a><a href="/safe">Play safe</a><a href="/terms">Terms and privacy</a></section></div><div><p>18+ only. ${NAME} gives information, it does not take bets. No pick is certain. Only bet what you can afford to lose.</p><p>Made by emriz.eth</p></div></footer></body></html>`;
 }
 
 /** The same page as clean text, for AI readers. Built from the page itself so the two never differ. */

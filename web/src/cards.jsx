@@ -1,4 +1,5 @@
 import { ChevronDown, Lock, Plus } from "lucide-react";
+import { BetButton } from "./bet.jsx";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Duo, ScoreMap } from "./art.jsx";
@@ -23,7 +24,7 @@ export function PickCard({ p, track = true }) {
       <div className="row between small"><Price o={p} value={value} /><ChevronDown size={17} className="soft" style={{ transform: open ? "rotate(180deg)" : "" }} aria-hidden="true" /></div>
     </button>
     {open && <div className="stack tight small">{p.live?.grid && <ScoreMap grid={p.live.grid} home={p.home} away={p.away} />}<ul>{p.reasons?.map((r) => <li key={r}>{r}</li>)}</ul>
-      <div className="row"><Link className="btn line mini" to={"/app/match/" + encodeURIComponent(p.match_id)}>All chances</Link>{track && !started && <button className="btn line mini" onClick={() => setBet(true)}><Plus size={15} />Add to my bets</button>}</div></div>}
+      <div className="row wrap">{!started && p.status === "open" && <BetButton text={`${p.home} v ${p.away}: ${p.label}`} />}<Link className="btn line mini" to={"/app/match/" + encodeURIComponent(p.match_id)}>All chances</Link>{track && !started && <button className="btn line mini" onClick={() => setBet(true)}><Plus size={15} />Track</button>}</div></div>}
     {bet && <BetSheet item={{ id: p.id, title: `${p.home} v ${p.away}`, label: p.label, p: p.p, price: p.price_known ? price : null }} onClose={() => setBet(false)} />}
   </article>;
 }
@@ -31,23 +32,23 @@ export function PickCard({ p, track = true }) {
 export function BetSheet({ item, onClose }) {
   const { toast } = useApp(), job = useJob(), [odds, setOdds] = useState(item.price?.toFixed(2) || ""), [stake, setStake] = useState("");
   const o = Number(odds), s = Number(stake), edge = o > 1 ? o * item.p - 1 : null;
-  return <Sheet title="Add to my bets" onClose={onClose}>
+  return <Sheet title="Track this bet" onClose={onClose}>
     <div className="small"><b>{item.label}</b><br /><span className="soft">{item.title}</span></div>
     <form className="stack" onSubmit={(e) => { e.preventDefault(); job.run(async () => { await api("/bets", { ref: item.id, odds: o, stake: s }); toast("Added to my bets"); onClose(); }); }}>
       <div className="row" style={{ alignItems: "end" }}><label className="field grow">Odds you got<input inputMode="decimal" required value={odds} onChange={(e) => setOdds(e.target.value)} /></label><label className="field grow">Stake (₦)<input inputMode="numeric" required value={stake} onChange={(e) => setStake(e.target.value)} /></label></div>
       {edge != null && <p className="small soft">{edge >= 0 ? "At these odds the price is fair for the chance." : `These odds are too low. You need ${(Math.ceil(100 / item.p) / 100).toFixed(2)} or higher for a fair price.`}</p>}
       {job.error && <div className="note bad" role="alert">{job.error}</div>}
-      <button className="btn" disabled={job.busy || !(o > 1) || !(s > 0)}>Add bet</button><p className="small soft">This only keeps track. It does not place a bet.</p>
+      <button className="btn" disabled={job.busy || !(o > 1) || !(s > 0)}>Track it</button><p className="small soft">This keeps your own record. It does not place the bet.</p>
     </form></Sheet>;
 }
 
 export function Slip({ s }) {
-  const [open, setOpen] = useState(false), [bet, setBet] = useState(false), { toast } = useApp();
+  const [open, setOpen] = useState(false), [bet, setBet] = useState(false);
   if (s.locked) return <div className="slip"><Link to="/app/plan" style={{ textDecoration: "none", color: "inherit", display: "flex", justifyContent: "space-between", alignItems: "center", padding: "13px 15px" }}><span><b>{s.name} slip</b><br /><span className="small soft">{s.count} legs · {pct(s.p)} chance</span></span><span className="row num" style={{ fontSize: 22 }}>{s.price.toFixed(2)}<Lock size={15} /></span></Link></div>;
   return <div className="slip">
     <button aria-expanded={open} onClick={() => setOpen(!open)}><span><b>{s.name} slip</b>{s.status !== "open" && <> <Status s={s.status} /></>}<br /><span className="small soft">{s.legs.length} legs · {pct(s.p)} chance all land</span></span><span className="row num" style={{ fontSize: 22 }}>{s.price.toFixed(2)}<ChevronDown size={17} style={{ transform: open ? "rotate(180deg)" : "" }} aria-hidden="true" /></span></button>
     {open && <div className="legs">{s.legs.map((l) => <div className="leg row between" key={l.id}><div className="grow"><div style={{ fontWeight: 600 }}>{l.label}</div><div className="small soft cut">{l.home} v {l.away} · {clock(l.kickoff)}</div></div>{l.status !== "open" ? <Status s={l.status} /> : <span className="num">{l.price.toFixed(2)}</span>}</div>)}
-      <div className="row wrap" style={{ marginTop: 12 }}>{s.code && <button className="btn gold mini" onClick={() => navigator.clipboard.writeText(s.code).then(() => toast("Booking code copied"), () => toast(s.code))}>SportyBet code {s.code}</button>}{s.status === "open" && Date.parse(s.kickoff) > Date.now() && <button className="btn line mini" onClick={() => setBet(true)}><Plus size={15} />Add to my bets</button>}</div></div>}
+      {s.status === "open" && Date.parse(s.kickoff) > Date.now() && <div className="row wrap" style={{ marginTop: 13 }}><BetButton slip={s} text={s.legs.map((l) => `${l.home} v ${l.away}: ${l.label}`).join("\n")} /><button className="btn line mini" onClick={() => setBet(true)}><Plus size={15} />Track</button></div>}</div>}
     {bet && <BetSheet item={{ id: s.id, title: `${s.legs.length} legs`, label: s.name + " slip", p: s.p, price: s.price }} onClose={() => setBet(false)} />}
   </div>;
 }

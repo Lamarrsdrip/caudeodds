@@ -1,7 +1,8 @@
 import { Copy } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
-import { DEMO, Pitch, ScoreMap } from "./art.jsx";
+import { BookmakerRow } from "./bet.jsx";
+import { HomeScreenRow } from "./install.jsx";
 import { api, Brand, date, daysLeft, deviceId, Fail, money, Seg, Sheet, Spin, useApp, useJob, useLoad } from "./lib.jsx";
 
 export function Auth({ mode }) {
@@ -14,8 +15,8 @@ export function Auth({ mode }) {
     const r = join ? await api("/auth/register", { email: f.email, password: f.password, name: f.name, adult: f.adult, device: deviceId(), ref: sp.get("ref") || undefined }) : step === "reset" ? await api("/auth/reset", { email: f.email, code: f.code, password: f.password }) : await api("/auth/login", { email: f.email, password: f.password });
     setUser(r.user); return nav(join && !r.trial ? "/app/plan" : "/app");
   }); };
-  return <><header className="top"><div className="in"><a href="/" className="brand"><Brand /></a></div></header><div className="authwrap"><div className="authside stage"><Pitch /><h2>Know the real chance.</h2><ScoreMap grid={DEMO} home="Stronger side" away="Weaker side" /></div><div className="auth stack">
-    <h1 style={{ font: "400 38px/1.05 var(--caslon)" }}>{{ join: `Start your ${config?.trial_days ?? 3} free days`, login: "Sign in", forgot: "Reset your password", reset: "Enter your code" }[step]}</h1>
+  return <><header className="top"><div className="in"><a href="/" className="brand"><Brand /></a></div></header><div className="auth stack">
+    <h1>{{ join: `Start your ${config?.trial_days ?? 3} free days`, login: "Sign in", forgot: "Reset your password", reset: "Enter your code" }[step]}</h1>
     {join && <p className="soft">Full access, no card needed.</p>}{step === "reset" && <p className="soft">We sent a 6-digit code to {f.email}.</p>}
     <form className="stack" onSubmit={go}>
       {join && <label className="field">Name<input required autoComplete="name" maxLength={60} {...on("name")} /></label>}
@@ -26,7 +27,7 @@ export function Auth({ mode }) {
       {job.error && <div className="note bad" role="alert">{job.error}</div>}
       <button className="btn" disabled={job.busy}>{{ join: "Create account", login: "Sign in", forgot: "Send code", reset: "Save password" }[step]}</button></form>
     <div className="row between small">{join ? <span>Have an account? <Link to="/login">Sign in</Link></span> : <span>New here? <Link to="/join">Start free</Link></span>}{step === "login" && <button className="link small" onClick={() => setStep("forgot")}>Forgot password</button>}</div>
-  </div></div></>;
+  </div></>;
 }
 
 export function Plan() {
@@ -46,7 +47,7 @@ export function Plan() {
   const file = (e) => { const x = e.target.files[0]; if (!x) return; if (x.size > 2_800_000) return job.setError("That picture is too large. Use one under 2.8 MB."); const r = new FileReader(); r.onload = () => setF((o) => ({ ...o, proof: r.result })); r.readAsDataURL(x); };
   const send = (e) => { e.preventDefault(); job.run(async () => { await api("/pay/manual", { plan_id: plan.id, method: way, sender: f.sender, reference: f.reference, proof: f.proof, ...(way === "crypto" ? { network: w.asset + "-" + w.network } : {}) }); setF({ sender: "", reference: "", proof: undefined, net: 0 }); reload(); }); };
   return <div className="stack loose" style={{ maxWidth: 520, margin: "auto" }}>
-    <header className="stack tight"><h1>{user.active ? "Your plan" : "Choose a plan"}</h1><p className="soft">{user.active ? `${user.plan === "trial" ? "Free trial" : "Full access"} until ${date(user.access_until, { day: "numeric", month: "long" })}. Extra days are added on top.` : "Every pick, every match, both slips and the chat. Nothing renews by itself."}</p></header>
+    <header className="stack tight" style={{ paddingTop: 20 }}><h1>{user.active ? "Your plan" : "Choose a plan"}</h1><p className="soft">{user.active ? `${user.plan === "trial" ? "Free trial" : "Full access"} until ${date(user.access_until, { day: "numeric", month: "long" })}. Extra days are added on top.` : "Every pick, every match, both slips and the chat. Nothing renews by itself."}</p></header>
     {ref && <div className="note">Checking your payment. This can take a minute.</div>}
     {waiting && <div className="note">We are checking your {money(waiting.amount, waiting.currency)} payment. You get an email when access is on.</div>}
     <div className="card list" role="radiogroup" aria-label="Plan">{data.plans.map((p) => <label className="row between pad" key={p.id} style={{ cursor: "pointer" }}><span className="row"><input type="radio" name="plan" checked={p.id === plan.id} onChange={() => setPid(p.id)} style={{ accentColor: "var(--navy)" }} /><span><b>{p.name}</b><br /><span className="small soft">{p.days} days</span></span></span><span className="num" style={{ fontSize: 19 }}>{money(p.ngn)} <span className="small soft">/ {money(p.usd, "USD")}</span></span></label>)}</div>
@@ -74,9 +75,9 @@ export function Me() {
     await api("/push", (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key })).toJSON()); setPush(true); toast("Alerts are on");
   });
   return <div className="stack loose" style={{ maxWidth: 520, margin: "auto" }}>
-    <header><h1>{user.name}</h1><p className="soft">{user.email}</p></header>
-    <div className="card list"><Link className="row between pad" to="/app/plan" style={{ textDecoration: "none" }}><span><b>{user.active ? (user.plan === "trial" ? "Free trial" : "Full access") : "No plan"}</b><br /><span className="small soft">{user.active ? `${daysLeft(user.access_until)} days left` : "Choose a plan to open the picks"}</span></span><span className="btn mini">{user.active ? "Add days" : "See plans"}</span></Link><Link className="row between pad" to="/app/bets" style={{ textDecoration: "none" }}><span><b>My bets</b><br /><span className="small soft">Your own profit and monthly limit</span></span><span className="btn line mini">Open</span></Link></div>
-    <section className="stack"><h2>Alerts</h2><div className="card list">{!push && <div className="row between pad"><span>Get a message when picks are ready</span><button className="btn mini" onClick={enable} disabled={job.busy}>Turn on</button></div>}{[["picks", "Daily picks are ready"], ["results", "A slip lands"]].map(([k, t]) => <label className="row between pad check" key={k}><span>{t}</span><input type="checkbox" checked={user.notify[k]} onChange={(e) => save({ notify: { ...user.notify, [k]: e.target.checked } })} /></label>)}</div>{job.error && <div className="note bad">{job.error}</div>}</section>
+    <header style={{ paddingTop: 20 }}><h1>{user.name}</h1><p className="soft">{user.email}</p></header>
+    <div className="card list"><Link className="row between pad" to="/app/plan" style={{ textDecoration: "none" }}><span><b>{user.active ? (user.plan === "trial" ? "Free trial" : "Full access") : "No plan"}</b><br /><span className="small soft">{user.active ? `${daysLeft(user.access_until)} days left` : "Choose a plan to open the picks"}</span></span><span className="btn mini">{user.active ? "Add days" : "See plans"}</span></Link><Link className="row between pad" to="/app/bets" style={{ textDecoration: "none" }}><span><b>My bets</b><br /><span className="small soft">Your own profit and monthly limit</span></span><span className="btn line mini">Open</span></Link><BookmakerRow /><HomeScreenRow /></div>
+    <section className="stack"><h2>Alerts and emails</h2><div className="card list">{!push && <div className="row between pad"><span>Alerts on this phone</span><button className="btn mini" onClick={enable} disabled={job.busy}>Turn on</button></div>}{[["picks", "Alert: daily picks are ready"], ["results", "Alert: my bets and slips"], ["mail_picks", "Email: daily picks"], ["mail_week", "Email: weekly results"]].map(([k, t]) => <label className="row between pad check" key={k}><span>{t}</span><input type="checkbox" checked={user.notify[k]} onChange={(e) => save({ notify: { ...user.notify, [k]: e.target.checked } })} /></label>)}</div>{job.error && <div className="note bad">{job.error}</div>}</section>
     <section className="stack"><h2>Invite a friend</h2><div className="card pad stack tight"><p className="small soft">They get {(config?.trial_days ?? 3) + (config?.referral_days ?? 2)} free days instead of {config?.trial_days ?? 3}.</p><div className="row"><span className="grow cut num">{link.replace(/^https?:\/\//, "")}</span><button className="btn line mini" onClick={() => navigator.clipboard.writeText(link).then(() => toast("Link copied"), () => toast(link))}>Copy</button></div></div></section>
     <div className="row wrap"><button className="btn line" onClick={() => setPw(true)}>Change password</button><button className="btn line" onClick={() => api("/auth/logout", {}).finally(() => location.assign("/"))}>Sign out</button><button className="link small loss" onClick={() => setDel(true)}>Delete account</button></div>
     {config?.support && <p className="small soft">Need help? {config.support}</p>}

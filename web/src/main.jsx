@@ -1,10 +1,12 @@
 import { CalendarDays, ChartNoAxesColumn, MessageSquare, Target, UserRound } from "lucide-react";
 import { Component, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { BrowserRouter, Link, Navigate, NavLink, Outlet, Route, Routes, useLocation } from "react-router-dom";
+import { BrowserRouter, Link, Navigate, NavLink, Outlet, Route, Routes, useLocation, useNavigationType } from "react-router-dom";
 import { Auth, Me, Plan } from "./account.jsx";
 import { api, Brand, Ctx, daysLeft, Spin, useApp } from "./lib.jsx";
 import { Ask, Bets, Match, Matches, Picks, Record } from "./pages.jsx";
+import { InstallBar } from "./install.jsx";
+import "./feel.js";
 import "./style.css";
 
 const Admin = lazy(() => import("./admin.jsx"));
@@ -13,12 +15,18 @@ const TABS = [["/app", "Picks", Target], ["/app/matches", "Matches", CalendarDay
 function Shell() {
   const { user } = useApp(), { pathname } = useLocation(), chat = pathname === "/app/ask" && user;
   return <><header className="top"><div className="in"><Link to="/app" className="brand"><Brand /></Link><nav className="nav row" style={{ gap: 2 }}>{TABS.map(([p, t]) => <NavLink key={p} to={p} end={p === "/app"}>{t}</NavLink>)}</nav>
-    {!user ? <Link className="pill" to="/join">Start free</Link> : user.plan !== "paid" || !user.active ? <Link className="pill" to="/app/plan">{user.active ? `Free trial: ${daysLeft(user.access_until)} days left` : "See plans"}</Link> : <span />}</div></header>
+    {!user ? <Link className="pill" to="/join">Start free</Link> : user.plan !== "paid" || !user.active ? <Link className="pill" to="/app/plan">{user.active ? `${daysLeft(user.access_until)} free days left` : "See plans"}</Link> : <span />}</div></header>
     {chat ? <Outlet /> : <main className="main"><Outlet /></main>}
-    <nav className="tabs" aria-label="Main">{TABS.map(([p, t, I]) => <NavLink key={p} to={p} end={p === "/app"}><I size={21} aria-hidden="true" />{t}</NavLink>)}</nav></>;
+    <InstallBar /><nav className="tabs" aria-label="Main">{TABS.map(([p, t, I]) => <NavLink key={p} to={p} end={p === "/app"}><I size={21} aria-hidden="true" />{t}</NavLink>)}</nav></>;
 }
 const Member = () => (useApp().user ? <Outlet /> : <Navigate to="/join" replace />);
-function Scroll() { const { pathname } = useLocation(); useEffect(() => { scrollTo(0, 0); }, [pathname]); return null; }
+const spots = new Map();
+/** Going back returns to where you were. Opening something new starts at the top. */
+function Scroll() {
+  const { pathname, key } = useLocation(), how = useNavigationType();
+  useEffect(() => { const y = how === "POP" ? spots.get(key) ?? 0 : 0; scrollTo({ top: y, behavior: "instant" }); const keep = () => spots.set(key, scrollY); addEventListener("scroll", keep, { passive: true }); return () => removeEventListener("scroll", keep); }, [pathname, key, how]);
+  return null;
+}
 
 /** A crash in one screen shows a way out instead of a blank page. */
 class Catch extends Component {

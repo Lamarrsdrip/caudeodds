@@ -13,6 +13,13 @@ const match = z.looseObject({ ...core, day: z.string().length(10), options: z.ar
 const pick = z.looseObject({ ...core, match_id: z.string().max(200), kind: z.enum(["daily", "value"]), day: z.string().length(10), market: z.string().max(20), label: z.string().max(120), p: chance, price: z.number().min(1), status: z.enum(["open", "won", "lost", "void"]), score: z.array(z.number()).length(2).nullish(), settled_at: z.string().nullish() });
 const slip = z.looseObject({ id: z.string().max(60), key: z.string().max(20), name: z.string().max(40), day: z.string().length(10), kickoff: iso, price: z.number().min(1), p: chance, status: z.enum(["open", "won", "lost", "void"]), legs: z.array(z.looseObject({ status: z.string(), kickoff: iso })).min(2).max(12) });
 
+/** Settles the bets people tracked, and tells each of them how theirs went. */
+async function settleBets(id: string, status: string) {
+  const open = await bets.find({ pick_id: id, status: "open" }).toArray();
+  await bets.updateMany({ pick_id: id, status: "open" }, { $set: { status } });
+  if (status !== "void") for (const b of open) void push("results", { title: status === "won" ? "Your bet won" : "Your bet lost", body: `${b["title"]}: ${b["label"]}`, url: "/app/bets" }, b["user_id"]).catch(() => undefined);
+}
+
 export async function engineRoutes(app: FastifyInstance) {
   app.get("/api/engine/commands", async (req) => {
     await mustWorker(req);
@@ -43,7 +50,7 @@ export async function engineRoutes(app: FastifyInstance) {
         fresh += r.upsertedCount;
       } else if (p.status !== "open") {
         const r = await picks.updateOne({ id: p.id, status: "open", kickoff: { $lte: now } }, { $set: { status: p.status, score: p.score ?? null, settled_at: p.settled_at ?? now } });
-        if (r.modifiedCount) { settled.push(p.id); await bets.updateMany({ pick_id: p.id, status: "open" }, { $set: { status: p.status } }); }
+        if (r.modifiedCount) { settled.push(p.id); await settleBets(p.id, p.status); }
       }
     }
     let wonSlip = "";
@@ -54,7 +61,7 @@ export async function engineRoutes(app: FastifyInstance) {
         if (!old || old["legs"].length !== s.legs.length) continue;
         const legs = (old["legs"] as Record<string, unknown>[]).map((l, i) => ({ ...l, status: s.legs[i]!.status, score: s.legs[i]!["score"] ?? null }));
         await slips.updateOne({ id: s.id }, { $set: { status: s.status, legs } });
-        if (s.status !== "open") { settled.push(s.id); if (s.status === "won") wonSlip = s.name; await bets.updateMany({ pick_id: s.id, status: "open" }, { $set: { status: s.status } }); }
+        if (s.status !== "open") { settled.push(s.id); if (s.status === "won") wonSlip = s.name; await settleBets(s.id, s.status); }
       }
     }
     if (b.scores.length) await matches.bulkWrite(b.scores.map(({ id, ...s }) => ({ updateOne: { filter: { id }, update: { $set: s } } })), { ordered: false });

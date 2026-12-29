@@ -38,6 +38,30 @@ Public pages are plain HTML written by the server (`server/src/site`), so Google
 
 After launch: add the site to Google Search Console and Bing Webmaster Tools, paste both tags in the admin, and submit the sitemap.
 
+## Emails, X and Telegram
+All of it is in **Admin > X, Telegram, email**.
+
+- **Email** (set the address and app password in Settings first). Always sent: welcome, payment steps, new sign-in, password change. Can be switched off: daily picks, weekly results, access ending. Newsletters carry a stop link. The daily cap keeps 40 places free for account mail.
+- **Telegram:** make a bot with @BotFather, paste the token, add the bot to your channel as an admin, type the channel name.
+- **X:** make an app at developer.x.com with Read and Write access and OAuth 2.0 (web app), copy the callback address shown on the page into it, paste the Client ID and Secret, press Connect X. X may charge for posts.
+- Two posts a day at most: the free pick, then the day's results, wins and losses alike. Paid picks are never posted before they settle. A post that may already be up is never sent twice.
+
+## Betting links
+Only SportyBet and Stake. A user picks one once, then every pick and slip has one Bet button. In **Admin > Picks and slips** you can add a SportyBet code or a Stake share link to a slip, and the button opens that slip ready to stake. Without one it copies the pick and opens the bookmaker. Users place the bet on the bookmaker's own side. The site never asks for a bookmaker password.
+
+## Phone app
+`mobile/` is a native iPhone and Android app (Expo, same setup as XauCloud's).
+
+    cd mobile && npm install
+    npx eas-cli init                                      # once, with your Expo account
+    npx eas-cli build -p android --profile android-apk    # a file people can install from your site
+    npx eas-cli build -p ios --profile production         # for the App Store
+
+The address of the site is in `app.json` under `extra.site`. The store builds do not sell plans, because Apple and Google have their own payment rules. The `android-apk` build opens the website to pay. Alerts need the push keys that `eas-cli` sets up.
+
+## The 10,475-pick test
+`/test` lists every pick of the test on past seasons, won and lost, from `server/data/test-picks.csv.gz`. To make it again after changing the engine: `python engine/backtest.py`, then copy the new `test-picks.csv.gz` from the data folder it writes to into `server/data`.
+
 ## Test it
 
 ```

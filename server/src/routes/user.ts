@@ -4,9 +4,10 @@ import type { Document } from "mongodb";
 import { z } from "zod";
 import { answer, type Turn } from "../ai.js";
 import { check, emailKey, endSession, hasAccess, hash, HttpError, ip, limit, mustUser, optionalUser, sha, startSession } from "../auth.js";
-import { bets, chats, lagosDay, matches, nowIso, payments, picks, pushSubs, slips, users, type User } from "../db.js";
+import { bets, chats, devices, lagosDay, matches, nowIso, payments, picks, pushSubs, slips, users, type User } from "../db.js";
 import { env } from "../env.js";
-import { emailReady, sendEmail, sendQuietly, vapid } from "../notify.js";
+import { queueQuietly, stopMail } from "../mail.js";
+import { emailReady, sendEmail, vapid } from "../notify.js";
 import { bachsReady, confirmBachs, manualPayment, startBachs, webhookOk } from "../payments.js";
 import { backtest, freePick, publicPick, record } from "../record.js";
 import { getSecret, getSettings } from "../settings.js";
@@ -14,9 +15,11 @@ import { getSecret, getSettings } from "../settings.js";
 const email = z.string().trim().toLowerCase().email("Enter a valid email").max(200);
 const password = z.string().min(8, "Use at least 8 characters for the password").max(128);
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
-const me = (u: User) => ({ id: u.id, email: u.email, name: u.name, plan: u.plan, access_until: u.access_until, active: hasAccess(u), ref_code: u.ref_code, notify: u.notify, stake_limit: u.stake_limit ?? null });
+const me = (u: User) => ({ id: u.id, email: u.email, name: u.name, plan: u.plan, access_until: u.access_until, active: hasAccess(u), ref_code: u.ref_code, notify: { mail_picks: true, mail_week: true, ...u.notify }, bookmaker: u.bookmaker ?? null, stake_limit: u.stake_limit ?? null });
 /** What people without access see: that a pick exists, never what it is. */
 const locked = (p: Document) => ({ id: p["id"], locked: true, sport: p["sport"], league_name: p["league_name"], country: p["country"], kickoff: p["kickoff"], day: p["day"], kind: p["kind"], tier: p["tier"], status: "open" });
+/** Only the phone app is handed its session as text. A web page never sees it. */
+const forApp = (req: FastifyRequest, token: string) => (req.headers["x-client"] === "app" && !req.headers.origin ? { token } : {});
 const isOpen = (p: Document) => p["status"] === "open";
 /** Compared against when the email is unknown, so both cases take the same time. */
 const DUMMY = hash("no such account");
@@ -24,7 +27,7 @@ const DUMMY = hash("no such account");
 export async function userRoutes(app: FastifyInstance) {
   app.get("/api/config", async () => {
     const s = await getSettings();
-    return { trial_days: s.trial_days, referral_days: s.referral_days, plans: s.plans, support: s.support, push_key: (await vapid()).publicKey };
+    return { trial_days: s.trial_days, referral_days: s.referral_days, plans: s.plans, support: s.support, links: s.links, push_key: (await vapid()).publicKey };
   });
   app.get("/api/record", async () => {
     const [all, month, recent, recentSlips, bt] = await Promise.all([record(), record(30),
@@ -47,9 +50,9 @@ export async function userRoutes(app: FastifyInstance) {
       access_until: days ? new Date(Date.now() + days * 86_400_000).toISOString() : null, session: 0, device: b.device || undefined, ref_code: randomBytes(4).toString("hex").toUpperCase(),
       referred_by: friend && !used ? friend.id : null, credited: [], notify: { picks: true, results: true } };
     try { await users.insertOne({ ...u }); } catch (e) { if ((e as { code?: number }).code === 11000) throw new HttpError(409, "That email already has an account. Sign in instead."); throw e; }
-    startSession(reply, u, "user");
-    sendQuietly(u.email, "Welcome to ClaudeOdds", [`Hi ${u.name}, your account is ready.`, days ? `You have ${days} days of full access, free.` : "Choose a plan to open the picks.", "Bet only what you can afford to lose. 18+."], { text: "Open the app", url: env.SITE_URL + "/app" });
-    return { user: me(u), trial: days, trial_used: !!used };
+    const session = startSession(reply, u, "user");
+    queueQuietly("welcome:" + u.id, { kind: "account", to: u.email, subject: "Welcome to ClaudeOdds", lines: [`Hi ${u.name}, your account is ready.`, days ? `You have ${days} days of full access, free.` : "Choose a plan to open the picks.", "Start with one rule: only take a pick at the odds we show, or higher."], button: { text: "Open the app", url: env.SITE_URL + "/app" } });
+    return { user: me(u), trial: days, trial_used: !!used, ...forApp(req, session) };
   });
   app.post("/api/auth/login", async (req, reply) => {
     const b = z.object({ email, password: z.string().max(200) }).parse(req.body);
@@ -57,8 +60,13 @@ export async function userRoutes(app: FastifyInstance) {
     const u = await users.findOne({ email: b.email });
     if (!(await check(b.password, u?.password_hash ?? (await DUMMY))) || !u) throw new HttpError(401, "Email or password is not right");
     if (u.disabled) throw new HttpError(403, "This account is switched off. Contact support.");
-    startSession(reply, u, "user");
-    return { user: me(u) };
+    // A sign-in from a phone or browser we have not seen before gets an email.
+    const where = sha(String(req.headers["user-agent"] ?? "").replace(/[\d._]+/g, "")).slice(0, 16), known = u.seen_on ?? [];
+    if (!known.includes(where)) {
+      await users.updateOne({ id: u.id }, { $set: { seen_on: [...known, where].slice(-12) } });
+      if (known.length) queueQuietly(`signin:${u.id}:${where}`, { kind: "account", to: u.email, subject: "New sign-in to your account", lines: ["Your account was just opened on a phone or browser we have not seen before.", "If that was you, there is nothing to do. If not, change your password now. That signs everyone else out."], button: { text: "Open my account", url: env.SITE_URL + "/app/me" } });
+    }
+    return { user: me(u), ...forApp(req, startSession(reply, u, "user")) };
   });
   app.post("/api/auth/logout", async (_r, reply) => { endSession(reply, "user"); return { ok: true }; });
   app.post("/api/auth/forgot", async (req) => {
@@ -80,13 +88,12 @@ export async function userRoutes(app: FastifyInstance) {
     if (!u?.reset || u.reset.hash !== sha(u.id + b.code)) throw new HttpError(400, "That code is wrong or has expired");
     const session = u.session + 1;
     await users.updateOne({ id: u.id }, { $set: { password_hash: await hash(b.password), session, reset: null } });
-    startSession(reply, { ...u, session }, "user");
-    return { user: me(u) };
+    return { user: me(u), ...forApp(req, startSession(reply, { ...u, session }, "user")) };
   });
   app.get("/api/me", async (req) => { const u = await optionalUser(req); return { user: u ? me(u) : null }; });
   app.patch("/api/me", async (req) => {
     const u = await mustUser(req);
-    const b = z.object({ name: z.string().trim().min(1).max(60), notify: z.object({ picks: z.boolean(), results: z.boolean() }), stake_limit: z.number().min(0).max(1e9).nullable() }).partial().parse(req.body);
+    const b = z.object({ name: z.string().trim().min(1).max(60), notify: z.object({ picks: z.boolean(), results: z.boolean(), mail_picks: z.boolean().default(true), mail_week: z.boolean().default(true) }), bookmaker: z.enum(["sportybet", "stake"]).nullable(), stake_limit: z.number().min(0).max(1e9).nullable() }).partial().parse(req.body);
     await users.updateOne({ id: u.id }, { $set: b });
     return { user: me({ ...u, ...b } as User) };
   });
@@ -96,15 +103,16 @@ export async function userRoutes(app: FastifyInstance) {
     if (!(await check(b.current, u.password_hash))) throw new HttpError(400, "Your current password is not right");
     const session = u.session + 1;
     await users.updateOne({ id: u.id }, { $set: { password_hash: await hash(b.next), session } });
-    startSession(reply, { ...u, session }, "user");
-    return { ok: true };
+    const t = startSession(reply, { ...u, session }, "user");
+    queueQuietly(`password:${u.id}:${session}`, { kind: "account", to: u.email, subject: "Your password was changed", lines: ["Your password was just changed and every other device was signed out.", "If this was not you, reset your password now."], button: { text: "Reset password", url: env.SITE_URL + "/login" } });
+    return { ok: true, ...forApp(req, t) };
   });
   app.delete("/api/me", async (req, reply) => {
     const u = await mustUser(req), b = z.object({ password: z.string().max(200) }).parse(req.body);
     limit("del:" + u.id, 6, 900);
     if (u.role === "admin") throw new HttpError(400, "The admin account cannot be deleted here");
     if (!(await check(b.password, u.password_hash))) throw new HttpError(400, "That password is not right");
-    await Promise.all([users.deleteOne({ id: u.id }), bets.deleteMany({ user_id: u.id }), chats.deleteMany({ user_id: u.id }), pushSubs.deleteMany({ user_id: u.id })]);
+    await Promise.all([users.deleteOne({ id: u.id }), bets.deleteMany({ user_id: u.id }), chats.deleteMany({ user_id: u.id }), pushSubs.deleteMany({ user_id: u.id }), devices.deleteMany({ user_id: u.id })]);
     endSession(reply, "user");
     return { ok: true };
   });
@@ -215,5 +223,9 @@ export async function userRoutes(app: FastifyInstance) {
     await pushSubs.updateOne({ endpoint: sub.endpoint }, { $set: { user_id: u.id, sub, at: nowIso() } }, { upsert: true });
     return { ok: true };
   });
+  // The phone app's alert address.
+  app.post("/api/device", async (req) => { const u = await mustUser(req), b = z.object({ token: z.string().regex(/^Expo(nent)?PushToken\[[\w-]{10,60}\]$/), platform: z.enum(["ios", "android"]) }).parse(req.body); await devices.updateOne({ token: b.token }, { $set: { ...b, user_id: u.id, at: nowIso() } }, { upsert: true }); return { ok: true }; });
+  app.post("/api/device/off", async (req) => { const u = await mustUser(req); await devices.deleteOne({ user_id: u.id, token: z.object({ token: z.string().max(100) }).parse(req.body).token }); return { ok: true }; });
+  app.post("/api/unsubscribe", async (req) => { limit("unsub:" + ip(req), 30, 600); const q = z.object({ u: z.string().max(60), t: z.string().max(60) }).parse(req.query); if (!(await stopMail(q.u, q.t))) throw new HttpError(400, "That link is not valid"); return { ok: true }; });
   app.post("/api/push/off", async (req) => { const u = await mustUser(req); await pushSubs.deleteOne({ user_id: u.id, endpoint: z.object({ endpoint: z.string().max(1000) }).parse(req.body).endpoint }); return { ok: true }; });
 }

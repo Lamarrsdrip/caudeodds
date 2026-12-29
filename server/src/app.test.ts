@@ -1,6 +1,10 @@
 import { createHmac } from "node:crypto";
 import type { FastifyInstance } from "fastify";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+
+const outbox: { to: string; subject: string; text: string; headers?: Record<string, string> }[] = [];
+let mailDown = false;
+vi.mock("nodemailer", () => ({ default: { createTransport: () => ({ sendMail: async (m: never) => { if (mailDown) throw new Error("mail server is down"); outbox.push(m); } }) } }));
 
 process.env["ENVIRONMENT"] = "test";
 process.env["DB_NAME"] = "claudeodds_test_" + process.pid;
@@ -167,5 +171,90 @@ describe("public pages for search and AI", () => {
     expect((await go("PUT", "/api/admin/seo", { google: '<meta name="google-site-verification" content="abc_123-X" />', bing: "" }, { cookie: admin })).code).toBe(200);
     expect((await page("/safe")).text).toContain('content="abc_123-X"');
     expect((await go("PUT", "/api/admin/seo", { google: '"><script>', bing: "" }, { cookie: admin })).code).toBe(400);
+  });
+});
+
+describe("emails", () => {
+  it("sends newsletters once, only to people who want them, with a working stop link", async () => {
+    const M = await import("./mail.js");
+    await go("PUT", "/api/admin/settings", { smtp_email: "hi@example.com" }, { cookie: admin }); await go("PUT", "/api/admin/secrets/smtp_password", { value: "x" }, { cookie: admin });
+    // 09:00 in Lagos on a day with four open picks.
+    const now = new Date(D.lagosDay(Date.now() + 864e5) + "T08:00:00Z"), day = D.lagosDay(now.getTime()), at = new Date(now.getTime() + 6 * 3600_000).toISOString();
+    await D.picks.insertMany([1, 2, 3, 4].map((i) => mk("mail" + i, 0, { kickoff: at, day })) as never);
+    await D.users.updateMany({}, { $set: { access_until: new Date(now.getTime() + 72 * 3600_000).toISOString() } });
+    await D.mails.deleteMany({}); await M.makeMails(now); await M.makeMails(now);
+    const people = await D.users.countDocuments({ role: "user" });
+    expect(await D.mails.countDocuments({ kind: "picks" })).toBe(people);
+    await M.sendWaiting(); expect(outbox.filter((m) => /Today's picks/.test(m.subject))).toHaveLength(people);
+    const u = (await D.users.findOne({ email: "a.b@gmail.com" }))!, link = new URL(M.stopLink(u.id));
+    expect(outbox.find((m) => m.to === u.email)!.headers!["List-Unsubscribe"]).toContain(link.search);
+    await page(link.pathname + link.search); expect((await D.users.findOne({ id: u.id }))!.notify?.mail_picks).not.toBe(false); // opening the page alone changes nothing
+    const press = (q: string) => app.inject({ method: "POST", url: "/unsubscribe" + q, payload: "List-Unsubscribe=One-Click", headers: { "content-type": "application/x-www-form-urlencoded" } });
+    expect((await press("?u=" + u.id + "&t=wrong")).statusCode).toBe(400); expect((await press(link.search)).statusCode).toBe(200);
+    expect((await D.users.findOne({ id: u.id }))!.notify).toMatchObject({ mail_picks: false, mail_week: false });
+  });
+  it("tries again when the mail server is down, then sends one copy", async () => {
+    const M = await import("./mail.js"); mailDown = true; outbox.length = 0;
+    await M.queueMail("t1", { kind: "account", to: "a@x.com", subject: "One", lines: ["x"] }); await M.sendWaiting(); expect(outbox).toHaveLength(0);
+    mailDown = false; await D.mails.updateOne({ key: "t1" }, { $unset: { next: "" } }); await M.queueMail("t1", { kind: "account", to: "a@x.com", subject: "One", lines: ["x"] }); await M.sendWaiting(); await M.sendWaiting();
+    expect(outbox.filter((m) => m.subject === "One")).toHaveLength(1);
+  });
+  it("keeps the last 40 of the day for account mail", async () => {
+    const M = await import("./mail.js"); outbox.length = 0;
+    await D.setKv("mail_used", { day: new Date().toISOString().slice(0, 10), n: 365 });
+    await M.queueMail("n1", { kind: "picks", to: "a@x.com", subject: "News", lines: ["x"] }); await M.queueMail("n2", { kind: "account", to: "a@x.com", subject: "Code", lines: ["x"] }); await M.sendWaiting();
+    expect(outbox.map((m) => m.subject)).toEqual(["Code"]);
+  });
+});
+
+describe("X and Telegram", () => {
+  it("posts the free pick and the results once, and never a paid pick", async () => {
+    const S = await import("./social.js"), sent: { url: string; text: string }[] = [], real = globalThis.fetch; let reply = { ok: true, result: { message_id: 7 } } as object, broken = false;
+    globalThis.fetch = (async (url: string, o: { body: FormData }) => { if (broken) throw new Error("timeout at " + url); sent.push({ url, text: String(o.body.get("caption") ?? o.body.get("text")) }); return new Response(JSON.stringify(reply)); }) as never;
+    try {
+      await go("PUT", "/api/admin/secrets/telegram_token", { value: "123456789:" + "A".repeat(35) }, { cookie: admin }); await go("PUT", "/api/admin/settings", { telegram_chat: "@mychannel" }, { cookie: admin });
+      const now = Date.parse(D.lagosDay(Date.now() + 3 * 864e5) + "T08:00:00Z"), day = D.lagosDay(now), before = D.lagosDay(now - 864e5), at = new Date(now + 6 * 3600_000).toISOString();
+      await D.picks.insertMany([mk("free", 0, { id: "free:daily", kickoff: at, day, p: 0.9, home: "Freeside", label: "Freeside to win", price: 1.3 }), ...[1, 2, 3].map((i) => mk("paid" + i, 0, { kickoff: at, day, p: 0.76, home: "Paidside", label: "Paidside to win" })), ...[1, 2, 3, 4].map((i) => mk("old" + i, 0, { day: before, status: i < 4 ? "won" : "lost" }))] as never);
+      await S.makePosts(now); await S.sendPosts(); await S.makePosts(now); await S.sendPosts();
+      expect(sent).toHaveLength(2); const all = sent.map((x) => x.text).join("\n");
+      expect(all).toContain("Yesterday 3 of 4 picks landed"); expect(all.match(/Free pick today/g)).toHaveLength(1);
+      const shown = ["Freeside", "Paidside"].filter((n) => all.includes(n)); expect(shown).toHaveLength(1); // only the one pick everybody can already see
+      broken = true; await D.posts.insertOne({ key: "cut", channel: "telegram", kind: "free", day, text: "x", ref: "none", status: "waiting", tries: 0, at: new Date().toISOString() } as never); await S.sendPosts();
+      const p = (await D.posts.findOne({ key: "cut" }))!; expect(p["status"]).toBe("unsure"); expect(JSON.stringify(p)).not.toContain("123456789");
+    } finally { globalThis.fetch = real; }
+  });
+  it("refuses an X answer it did not ask for", async () => { expect((await page("/api/x/callback?state=made-up&code=abc")).to).toMatch(/error=/); });
+});
+
+describe("betting links and the phone app", () => {
+  it("knows only SportyBet and Stake", async () => {
+    const c = (await go("GET", "/api/config")).body; expect(Object.keys(c.links).sort()).toEqual(["sportybet", "stake"]);
+    expect((await go("PATCH", "/api/me", { bookmaker: "bet9ja" }, { cookie: user })).code).toBe(400);
+    expect((await go("PATCH", "/api/me", { bookmaker: "sportybet" }, { cookie: user })).body.user.bookmaker).toBe("sportybet");
+  });
+  it("takes a code or a whole share link, and only a real Stake address", async () => {
+    await D.slips.insertOne({ id: "s1", status: "open", day: "2026-01-01", kickoff: future(3), legs: [] } as never);
+    const put = (b: object) => go("POST", "/api/admin/slips/s1/code", b, { cookie: admin });
+    await put({ code: "https://sportybet.com/?shareCode=8pgdm0" }); expect((await D.slips.findOne({ id: "s1" }))!["code"]).toBe("8PGDM0");
+    expect((await put({ code: "", stake: "https://stake.com/sports/home?iid=1" })).code).toBe(200);
+    for (const bad of ["https://stake.evil.com/x", "https://notstake.com/", "javascript:alert(1)"]) expect((await put({ code: "", stake: bad })).code).toBe(400);
+  });
+  it("gives the phone app a token, and never gives one to a web page", async () => {
+    const b = { email: "a.b@gmail.com", password: "password1" };
+    expect((await go("POST", "/api/auth/login", b)).body.token).toBeUndefined();
+    expect((await go("POST", "/api/auth/login", b, { "x-client": "app", origin: "http://localhost:8000" })).body.token).toBeUndefined();
+    const t = (await go("POST", "/api/auth/login", b, { "x-client": "app" })).body.token, h = { authorization: "Bearer " + t };
+    expect((await go("GET", "/api/me", undefined, h)).body.user.email).toBe(b.email); expect((await go("GET", "/api/admin/overview", undefined, h)).code).toBe(401);
+    expect((await go("POST", "/api/device", { token: "ExponentPushToken[abcdefghijklmnop]", platform: "ios" }, h)).code).toBe(200);
+  });
+});
+
+describe("the 10,475-pick test page", () => {
+  it("shows the real totals and every page adds up", async () => {
+    const { testData } = await import("./site/testdata.js"), t = testData();
+    expect([t.total, t.won]).toEqual([10475, 8267]);
+    const r = await page("/test"); expect(r.text).toContain("10,475 picks, 8,267 landed"); expect(r.text).toMatch(/rel="stylesheet" href="\/assets\/style/);
+    expect((await page("/test/105")).code).toBe(200); expect((await page("/test/106")).code).toBe(404); expect((await page("/test/1")).to).toBe("/test"); expect((await page("/test/2")).text).toContain("noindex");
+    expect((await page("/test.csv")).text.trim().split("\n")).toHaveLength(10476);
   });
 });

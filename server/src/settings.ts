@@ -18,6 +18,11 @@ export const settingsSchema = z.object({
   smtp_email: z.string().max(200).default(""),
   smtp_host: z.string().max(200).default("smtp.gmail.com"),
   public_chances: z.boolean().default(true),
+  links: z.object({ sportybet: z.string().regex(/^https:\/\/[\w.-]*sportybet\.com(\/|$)/, "Use a sportybet.com link"), stake: z.string().regex(/^https:\/\/([\w-]+\.)*stake\.[a-z.]{2,8}(\/|$)/, "Use a Stake link") }).default({ sportybet: "https://www.sportybet.com/ng/", stake: "https://stake.com/sports/home" }),
+  social: z.object({ x_free: z.boolean(), x_results: z.boolean(), telegram_free: z.boolean(), telegram_results: z.boolean() }).default({ x_free: true, x_results: true, telegram_free: true, telegram_results: true }),
+  telegram_chat: z.string().trim().regex(/^(@\w{4,64}|-?\d{5,20})?$/, "Use the channel name, like @mychannel").default(""),
+  mail: z.object({ picks: z.boolean(), week: z.boolean(), ending: z.boolean() }).default({ picks: true, week: true, ending: true }),
+  mail_daily_max: z.number().int().min(10).max(50_000).default(400),
   support: z.string().max(200).default(""),
 });
 export type Settings = z.infer<typeof settingsSchema>;
@@ -28,16 +33,17 @@ export async function saveSettings(patch: unknown): Promise<Settings> {
   return next;
 }
 
-export const SECRETS = ["openai", "anthropic", "bachs_api", "bachs_webhook", "smtp_password"] as const;
+export const SECRETS = ["openai", "anthropic", "bachs_api", "bachs_webhook", "smtp_password", "telegram_token", "x_client_id", "x_client_secret"] as const;
 export type SecretName = (typeof SECRETS)[number];
 const vaultKey = createHash("sha256").update("claudeodds-vault:" + env.VAULT_KEY).digest();
-export async function setSecret(name: SecretName, value: string): Promise<void> {
+/** x_tokens is written by the X sign-in only, never typed by a person. */
+export async function setSecret(name: SecretName | "x_tokens", value: string): Promise<void> {
   if (!value) return setKv("secret:" + name, null);
   const iv = randomBytes(12), c = createCipheriv("aes-256-gcm", vaultKey, iv);
   const body = Buffer.concat([c.update(value, "utf8"), c.final()]);
   await setKv("secret:" + name, Buffer.concat([iv, c.getAuthTag(), body]).toString("base64"));
 }
-export async function getSecret(name: SecretName): Promise<string> {
+export async function getSecret(name: SecretName | "x_tokens"): Promise<string> {
   const raw = await getKv<string | null>("secret:" + name, null);
   if (!raw) return "";
   try {

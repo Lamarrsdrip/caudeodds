@@ -23,7 +23,7 @@ def _bucket(rows):
     return out
 
 
-def run(foot: pd.DataFrame, hoops: dict[str, pd.DataFrame], start: str = "2023-07-01") -> dict:
+def run(foot: pd.DataFrame, hoops: dict[str, pd.DataFrame], start: str = "2023-07-01", out: str | None = None) -> dict:
     cards, value, menu = [], [], defaultdict(list)
     X, _ = fb.build_features(foot)
     edges = [d for d in pd.date_range(start, foot.date.max() + pd.Timedelta(days=366), freq="365D")]
@@ -45,7 +45,7 @@ def run(foot: pd.DataFrame, hoops: dict[str, pd.DataFrame], start: str = "2023-0
             c, v = pk.best_pick(opts), pk.value_pick(opts)
             menu[o["date"]].append({"id": (o["hg"], o["ag"], len(cards)), "options": opts})
             if c:
-                cards.append({**c, "sport": "football", "day": o["date"], "won": pk.settle(c["market"], o["hg"], o["ag"]) == "won"})
+                cards.append({**c, "sport": "football", "league": o["league"], "home": o["home"], "away": o["away"], "hs": int(o["hg"]), "as": int(o["ag"]), "day": o["date"], "won": pk.settle(c["market"], o["hg"], o["ag"]) == "won"})
             if v:
                 value.append(v["best_price"] - 1 if pk.settle(v["market"], o["hg"], o["ag"]) == "won" else -1)
     nb, hb = 0, 0
@@ -64,7 +64,7 @@ def run(foot: pd.DataFrame, hoops: dict[str, pd.DataFrame], start: str = "2023-0
                 c = pk.best_pick(opts)
                 menu[o["date"]].append({"id": (o["hp"], o["ap"], -len(cards)), "options": opts})
                 if c:
-                    cards.append({**c, "sport": "basketball", "day": o["date"], "won": pk.settle(c["market"], o["hp"], o["ap"]) == "won"})
+                    cards.append({**c, "sport": "basketball", "league": o.get("league") or "NBA", "home": o["home"], "away": o["away"], "hs": int(o["hp"]), "as": int(o["ap"]), "day": o["date"], "won": pk.settle(c["market"], o["hp"], o["ap"]) == "won"})
     C = pd.DataFrame(cards)
     C["id"] = np.arange(len(C))
     daily, slips = [], {k: [] for k, *_ in pk.SLIPS}
@@ -75,6 +75,13 @@ def run(foot: pd.DataFrame, hoops: dict[str, pd.DataFrame], start: str = "2023-0
         for sl in pk.build_slips(matches):
             slips[sl["key"]].append((all(pk.settle(g["market"], *g["id"][:2]) == "won" for g in sl["legs"]), sl["p"], sl["price"]))
     D = lambda s: [x for x in daily if x["sport"] == s]
+    if out:  # every pick of the test, so anyone can check it
+        rows = pd.DataFrame(sorted(daily, key=lambda x: (x["day"], -x["p"])))
+        rows["day"] = pd.to_datetime(rows.day).dt.strftime("%Y-%m-%d")
+        rows["label"] = [pk.label(m, h, a) for m, h, a in zip(rows.market, rows.home, rows.away)]
+        rows["won"] = rows.won.astype(int)
+        rows["odds"] = np.where(rows.price_known, rows.price, np.nan)
+        rows[["day", "league", "home", "away", "label", "p", "odds", "hs", "as", "won"]].to_csv(out, index=False, compression={"method": "gzip", "compresslevel": 9, "mtime": 1})
     res = {
         "from": str(edges[0])[:10], "to": str(max(foot.date.max(), *(d.date.max() for d in hoops.values())) if hoops else foot.date.max())[:10],
         "football": {"matches": n_foot, "winner_hit": round(hit3 / max(1, n_foot), 4), "bookmaker_hit": round(book3 / max(1, n_foot), 4), "daily": _bucket(D("football"))},
@@ -97,6 +104,6 @@ def run(foot: pd.DataFrame, hoops: dict[str, pd.DataFrame], start: str = "2023-0
 if __name__ == "__main__":
     from claudeodds.engine import DATA
     st = Store(DATA / "engine.db")
-    r = run(st.football(), {"NBA": st.basketball("NBA")}, sys.argv[1] if len(sys.argv) > 1 else "2023-07-01")
+    r = run(st.football(), {"NBA": st.basketball("NBA")}, sys.argv[1] if len(sys.argv) > 1 else "2023-07-01", str(DATA / "test-picks.csv.gz"))
     Path(DATA / "backtest.json").write_text(json.dumps(r, indent=1))
     print(json.dumps(r, indent=1))
