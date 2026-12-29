@@ -419,7 +419,8 @@ class Engine:
     def run(self):
         self.guard("seed", self.seed)
         if not self.st.get("history_day"):
-            self.guard("history", lambda: self.update_history(2))
+            if self.guard("history", lambda: self.update_history(2)):
+                self.st.set("history_day", str(now().date()))
         if self.model("football") is None:
             self.guard("train", self.train)
         next_full = next_live = 0.0
