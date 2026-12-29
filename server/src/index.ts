@@ -1,10 +1,10 @@
-import { randomBytes, randomUUID } from "node:crypto";
-import { existsSync } from "node:fs";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import compress from "@fastify/compress";
 import cookie from "@fastify/cookie";
 import statics from "@fastify/static";
-import Fastify, { type FastifyReply } from "fastify";
+import Fastify, { type FastifyReply, type FastifyRequest } from "fastify";
 import { ZodError } from "zod";
 import { adminRoutes } from "./routes/admin.js";
 import { engineRoutes } from "./routes/engine.js";
@@ -44,10 +44,16 @@ export async function build() {
   await app.register(adminRoutes);
   await app.register(siteRoutes);
   const root = fileURLToPath(new URL("../public", import.meta.url));
-  if (existsSync(root)) await app.register(statics, { root, index: false, setHeaders: (res, path) => { res.header("cache-control", /[\\/]assets[\\/]/.test(path) ? "public, max-age=31536000, immutable" : "public, max-age=3600"); } });
+  if (existsSync(root)) await app.register(statics, { root, index: false, etag: false, lastModified: false, setHeaders: (res, path) => { res.header("cache-control", /[\\/]assets[\\/]/.test(path) ? "public, max-age=31536000, immutable" : "public, max-age=3600"); } });
   // Only the signed-in screens use the app shell. Everything else that is unknown is a real 404.
-  const shell = (_r: unknown, reply: FastifyReply) => reply.header("x-robots-tag", "noindex").header("cache-control", "no-cache").sendFile("index.html", { cacheControl: false });
-  if (existsSync(root + "/index.html")) for (const u of ["/app", "/app/*", "/admin", "/admin/*", "/join", "/login"]) app.get(u, shell);
+  // Tagged by what is inside it. The host gives every deploy the same file date and this page is always the same size,
+  // so a tag made from those told returning phones that nothing had changed and left them on the old version.
+  const html = existsSync(root + "/index.html") ? readFileSync(root + "/index.html", "utf8") : "", tag = `"${createHash("sha256").update(html).digest("base64url").slice(0, 22)}"`;
+  const shell = (req: FastifyRequest, reply: FastifyReply) => {
+    reply.header("x-robots-tag", "noindex").header("cache-control", "no-cache").header("etag", tag);
+    return String(req.headers["if-none-match"] ?? "").replace(/W\//g, "").split(/,\s*/).includes(tag) ? reply.code(304).send() : reply.type("text/html; charset=utf-8").send(html);
+  };
+  if (html) for (const u of ["/app", "/app/*", "/admin", "/admin/*", "/join", "/login"]) app.get(u, shell);
   app.setNotFoundHandler(async (req, reply) => {
     if (req.method !== "GET" || req.url.startsWith("/api") || /\.\w{2,5}($|\?)/.test(req.url)) return reply.code(404).send({ error: "Not found" });
     const path = req.url.split("?")[0]!;
