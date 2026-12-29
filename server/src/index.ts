@@ -67,12 +67,13 @@ export async function seedAdmin() {
 }
 
 /** No top-level await: Hostinger's LiteSpeed loader require()s this file, and require() refuses an ESM graph that awaits at the top. */
+/** Listens first: Hostinger gives up on an app that has not called listen() within 3 seconds, and reaching the database can take longer. */
 async function main() {
+  const app = await build();
+  await app.listen({ port: env.PORT, host: "0.0.0.0" });
   await connect();
   await seedAdmin();
-  const app = await build();
   startJobs();
-  await app.listen({ port: env.PORT, host: "0.0.0.0" });
   console.log("ClaudeOdds is running on port " + env.PORT);
 }
 
