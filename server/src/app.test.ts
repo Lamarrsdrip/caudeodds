@@ -281,6 +281,33 @@ describe("betting links and the phone app", () => {
   });
 });
 
+describe("picks in the bookmaker's words", () => {
+  it("names the market and the button the way SportyBet does", async () => {
+    const { place } = await import("./place.js"), w = (m: string) => { const x = place(m, "Hull", "Leeds"); return x && `${x.where}: ${x.tap}`; };
+    expect(["1", "X", "2", "1X", "X2", "12"].map(w)).toEqual(["1X2: Home", "1X2: Draw", "1X2: Away", "Double Chance: Home or Draw", "Double Chance: Draw or Away", "Double Chance: Home or Away"]);
+    expect(["O25", "U35", "BTTS", "NOBTTS"].map(w)).toEqual(["Over/Under: Over 2.5", "Over/Under: Under 3.5", "GG/NG: Yes", "GG/NG: No"]);
+    expect(["H", "A", "HH:2.5", "HA:-6.5", "O:153.5"].map(w)).toEqual(["Winner (incl. overtime): Home", "Winner (incl. overtime): Away", "Handicap (incl. overtime): Home +2.5", "Handicap (incl. overtime): Away -6.5", "Over/Under (incl. overtime): Over 153.5"]);
+    const m = (x: string) => place(x, "Hull", "Leeds")!.means; expect(m("HH:2.5")).toBe("Hull win, or lose by 2 or less."); expect(m("HA:-6.5")).toBe("Leeds must win by 7 or more."); expect(m("O:153.5")).toBe("Both teams together must score 154 or more."); expect(m("U:153.5")).toBe("Both teams together must score 153 or less.");
+    for (const x of ["", "ZZ", "HH", "O:x"]) expect(place(x)).toBeNull();
+  });
+  it("means what the engine settles", async () => {
+    const { place } = await import("./place.js"); const num = (t: string) => Number(/(\d+) or/.exec(t)![1]);
+    expect(num(place("HH:1.5", "a", "b")!.means!)).toBe(1); expect(num(place("HH:-1.5", "a", "b")!.means!)).toBe(2);
+  });
+  it("shows the day's slip leg by leg, tells the owner to make the code, and rings only for those games", async () => {
+    await D.picks.deleteMany({}); await D.slips.deleteMany({}); const N = await import("./notify.js"), soon = new Date(Date.now() + 20 * 60_000).toISOString(), late = future(3), day = D.dayOf(Date.parse(soon));
+    const l = (id: string, kickoff: string, market: string) => ({ id, sport: "basketball", league_name: "NCAA Men", kickoff, home: "Florida State Seminoles", away: "Syracuse Orange", market, label: "x", p: 0.6, price: 1.6, price_known: false, min_odds: 1.67, status: "open" });
+    const tok = (await go("POST", "/api/admin/engine/token", {}, { cookie: admin })).body.token, H = { authorization: "Bearer " + tok };
+    const slip = { id: day + ":balanced", key: "balanced", name: "Balanced", day, kickoff: soon, price: 2.56, p: 0.36, status: "open", legs: [l("g1", soon, "HH:2.5"), l("g2", late, "A")] };
+    expect((await go("POST", "/api/engine/sync", { picks: [mk("other", 0, { kickoff: soon, day })], slips: [slip], scores: [], status: {} }, H)).code).toBe(200); await go("POST", "/api/engine/sync", { picks: [], slips: [slip], scores: [], status: {} }, H);
+    await vi.waitFor(async () => expect(await D.mails.countDocuments({ subject: `Make the SportyBet code for ${day}` })).toBe(1)); expect((await D.mails.findOne({ subject: `Make the SportyBet code for ${day}` }))!.lines.join()).toContain("Handicap (incl. overtime), Home +2.5");
+    await D.users.updateOne({ email: "a.b@gmail.com" }, { $set: { access_until: future(48) } }); const s = (await go("GET", "/api/today?day=" + day, undefined, { cookie: user })).body.slips[0];
+    expect(s.legs[0]).toMatchObject({ match_id: "g1", place: { where: "Handicap (incl. overtime)", tap: "Home +2.5" } }); expect((await go("GET", "/api/today?day=" + day)).body.slips[0]).toMatchObject({ locked: true, count: 2 });
+    expect((await go("GET", "/api/admin/picks?day=" + day, undefined, { cookie: admin })).body.slips[0].legs[1].place.tap).toBe("Away");
+    expect(await N.kickoffAlerts()).toBe(1); expect(await N.kickoffAlerts()).toBe(0); expect((await D.picks.findOne({ id: "other:daily" }))!.kick_alert).toBeUndefined(); await D.picks.deleteMany({}); await D.slips.deleteMany({});
+  });
+});
+
 describe("a database on your own VPS", () => {
   it("reads its certificate as text, with written-out line breaks, or in base64, and refuses anything else", () => {
     const c = "-----BEGIN CERTIFICATE-----\nMIIB\nAAAA\n-----END CERTIFICATE-----\n";
@@ -313,10 +340,10 @@ describe("game bubbles on the home page", () => {
 describe("the 10,475-pick test page", () => {
   it("shows the real totals and every page adds up", async () => {
     const { testData } = await import("./site/testdata.js"), t = testData();
-    expect([t.total, t.won]).toEqual([10475, 8267]);
-    const r = await page("/test"); expect(r.text).toContain("10,475 picks, 8,267 landed"); expect(r.text).toMatch(/rel="stylesheet" href="\/assets\/style/);
-    expect((await page("/test/105")).code).toBe(200); expect((await page("/test/106")).code).toBe(404); expect((await page("/test/1")).to).toBe("/test"); expect((await page("/test/2")).text).toContain("noindex");
-    expect((await page("/test.csv")).text.trim().split("\n")).toHaveLength(10476);
+    expect([t.total, t.won]).toEqual([10197, 8029]);
+    const r = await page("/test"); expect(r.text).toContain("10,197 picks, 8,029 landed"); expect(r.text).toMatch(/rel="stylesheet" href="\/assets\/style/);
+    expect((await page("/test/102")).code).toBe(200); expect((await page("/test/103")).code).toBe(404); expect((await page("/test/1")).to).toBe("/test"); expect((await page("/test/2")).text).toContain("noindex");
+    expect((await page("/test.csv")).text.trim().split("\n")).toHaveLength(10198);
   });
 });
 

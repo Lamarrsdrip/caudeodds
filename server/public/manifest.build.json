@@ -1,13 +1,9 @@
 {
-  "_style-B3a9WJJw.css": {
-    "file": "assets/style-B3a9WJJw.css",
-    "src": "_style-B3a9WJJw.css"
-  },
-  "_style-DmQOgpNi.js": {
-    "file": "assets/style-DmQOgpNi.js",
+  "_style-DhoTbs3c.js": {
+    "file": "assets/style-DhoTbs3c.js",
     "name": "style",
     "css": [
-      "assets/style-B3a9WJJw.css"
+      "assets/style-YueQcCwg.css"
     ],
     "assets": [
       "assets/archivo-latin-ext-wdth-normal-DoIm6L5f.woff2",
@@ -19,13 +15,17 @@
       "assets/gabarito-extra-wght-normal-CnmPR7Oh.woff2"
     ]
   },
+  "_style-YueQcCwg.css": {
+    "file": "assets/style-YueQcCwg.css",
+    "src": "_style-YueQcCwg.css"
+  },
   "index.html": {
-    "file": "assets/main-CSn9Nb2g.js",
+    "file": "assets/main-DB-DgM0a.js",
     "name": "main",
     "src": "index.html",
     "isEntry": true,
     "imports": [
-      "_style-DmQOgpNi.js"
+      "_style-DhoTbs3c.js"
     ],
     "dynamicImports": [
       "node_modules/qrcode-generator/qrcode.js",
@@ -61,7 +61,7 @@
     "src": "node_modules/@fontsource-variable/gabarito/files/gabarito-latin-wght-normal.woff2"
   },
   "node_modules/qrcode-generator/qrcode.js": {
-    "file": "assets/qrcode-C_mGzXCO.js",
+    "file": "assets/qrcode-7fWkmWKd.js",
     "name": "qrcode",
     "src": "node_modules/qrcode-generator/qrcode.js",
     "isDynamicEntry": true,
@@ -70,7 +70,7 @@
     ]
   },
   "src/admin.jsx": {
-    "file": "assets/admin-PhD0-TOL.js",
+    "file": "assets/admin-Ek5JuuJy.js",
     "name": "admin",
     "src": "src/admin.jsx",
     "isDynamicEntry": true,
@@ -79,12 +79,12 @@
     ]
   },
   "src/site.js": {
-    "file": "assets/site-vhCS3ZcY.js",
+    "file": "assets/site-DmrAJ63e.js",
     "name": "site",
     "src": "src/site.js",
     "isEntry": true,
     "imports": [
-      "_style-DmQOgpNi.js"
+      "_style-DhoTbs3c.js"
     ]
   }
 }

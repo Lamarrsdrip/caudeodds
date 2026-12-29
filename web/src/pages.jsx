@@ -1,53 +1,49 @@
 import { ArrowUp, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { Chance, Crest, ScoreMap, Stage } from "./art.jsx";
 import { BetButton } from "./bet.jsx";
-import { PickCard, Price, Slip, Status } from "./cards.jsx";
+import { DaySlip, PickCard, Price, Status, Where } from "./cards.jsx";
+import { AddPick } from "./myslip.jsx";
 import { api, Bar, clock, date, Empty, Fail, dayOf, pct, Seg, Spin, stakes, useApp, useJob, useLoad } from "./lib.jsx";
 
 const DAYS = [[-1, "Yesterday"], [0, "Today"], [1, "Tomorrow"]];
-const SPORTS = [["all", "All"], ["football", "Football"], ["basketball", "Basketball"]];
+const SPORTS = [["top", "Best"], ["football", "Football"], ["basketball", "Basketball"]];
 
 export function Picks() {
-  const [d, setD] = useState(0), [sport, setSport] = useState("all"), { user } = useApp();
-  const { data, error, reload } = useLoad("/today?day=" + dayOf(d), 60);
-  const show = (l) => l.filter((p) => sport === "all" || p.sport === sport);
-  const daily = data ? show(data.daily) : [], value = data ? show(data.value) : [], done = daily.filter((p) => p.status === "won" || p.status === "lost"), hidden = [...daily, ...value].some((p) => p.locked);
-  const total = data ? data.daily.length : 0;
-  return <div className="stack" style={{ gap: 18 }}>
-    <Stage title={d === 0 ? "Today's picks" : d === 1 ? "Tomorrow's picks" : "Yesterday's picks"} sub={!data ? " " : done.length ? `${done.filter((p) => p.status === "won").length} of ${done.length} landed` : total ? `${total} picks, strongest first` : "Picks go live up to 30 hours before kick-off"}><Seg label="Day" value={d} onChange={setD} options={DAYS} /></Stage>
-    {error && !data ? <Fail error={error} retry={reload} /> : !data ? <Spin /> : <>{data.slips.length > 0 && <div className="slips">{data.slips.map((s) => <Slip key={s.id} s={s} />)}</div>}{hidden && <div className="note row between wrap"><span>{user ? "Your access has ended. Choose a plan to open every pick." : "One pick a day is free. Start your free trial to open the rest."}</span><Link className="btn mini" to={user ? "/app/plan" : "/join"}>{user ? "See plans" : "Start free"}</Link></div>}<div className="cols">
-      <section className="stack">
-        <div className="row between"><h2>Daily picks</h2><Seg label="Sport" value={sport} onChange={setSport} options={SPORTS} /></div>
-        {daily.length ? <div className="card list">{daily.map((p) => <PickCard key={p.id} p={p} />)}</div> : <Empty title="No picks here yet">Picks go live up to 30 hours before kick-off, once the engine is sure enough.</Empty>}
-        <p className="small soft">Liquid over the orange line means a good price.</p>
-      </section>
-      <aside className="stack loose">
-        <section className="stack"><div><h2>Value</h2><p className="small soft">These pay more than they should, but land less often.</p></div>
-          {value.length ? <div className="card list">{value.map((p) => <PickCard key={p.id} p={p} />)}</div> : <Empty title="No clear value right now">Prices look about right.</Empty>}</section>
-      </aside></div></>}
+  const [d, setD] = useState(0), { user } = useApp(), { data, error, reload } = useLoad("/today?day=" + dayOf(d), 60);
+  const slips = data?.slips ?? [], daily = data?.daily ?? [], locked = slips.some((s) => s.locked) || daily.some((p) => p.locked), free = locked ? daily.filter((p) => !p.locked) : [], top = slips.length ? [] : daily.filter((p) => !p.locked).slice(0, 5);
+  return <div className="stack day">
+    <Stage title={d === 0 ? "Today's picks" : d === 1 ? "Tomorrow's picks" : "Yesterday's picks"}><Seg label="Day" value={d} onChange={setD} options={DAYS} /></Stage>
+    {error && !data ? <Fail error={error} retry={reload} /> : !data ? <Spin /> : <>
+      {locked && <div className="note row between wrap"><span>{user ? "Your access has ended. Choose a plan to open every pick." : "One pick a day is free. Start your free trial to open the rest."}</span><Link className="btn mini" to={user ? "/app/plan" : "/join"}>{user ? "See plans" : "Start free"}</Link></div>}
+      {free.length > 0 && slips.length > 0 && <div className="card list">{free.slice(0, 1).map((p) => <PickCard key={p.id} p={p} />)}</div>}
+      {slips.length > 0 ? <DaySlip key={data.day} slips={slips} /> : top.length > 0 ? <div className="card list">{top.map((p) => <PickCard key={p.id} p={p} />)}</div> : <Empty title="No picks here yet">Picks go live up to 30 hours before kick-off, once the engine is sure enough.</Empty>}
+      {d >= 0 && <Link className="btn line" to={"/app/matches?day=" + d}>Pick your own from all matches</Link>}</>}
   </div>;
 }
 
 export function Matches() {
-  const [d, setD] = useState(0), [sport, setSport] = useState("football"), [q, setQ] = useState("");
-  const { data, error, reload } = useLoad(`/matches?day=${dayOf(d)}&sport=${sport}`, 60);
+  const [sp, setSp] = useSearchParams(), d = Math.min(3, Math.max(0, Number(sp.get("day")) || 0)), sport = ["football", "basketball"].includes(sp.get("sport")) ? sp.get("sport") : "top", [q, setQ] = useState("");
+  const go = (k, v) => { const n = new URLSearchParams(sp); n.set(k, v); setSp(n, { replace: true }); }, setD = (v) => go("day", v), setSport = (v) => go("sport", v), best = sport === "top";
+  const { data, error, reload } = useLoad(best ? `/today?day=${dayOf(d)}` : `/matches?day=${dayOf(d)}&sport=${sport}`, 60);
+  const strong = useMemo(() => { const t = q.trim().toLowerCase(), seen = new Set(); return [...(data?.daily ?? []), ...(data?.value ?? [])].filter((p) => !seen.has(p.id) && seen.add(p.id) && (!t || (!p.locked && `${p.home} ${p.away} ${p.league_name}`.toLowerCase().includes(t)))); }, [data, q]);
   const groups = useMemo(() => {
     const g = new Map(), t = q.trim().toLowerCase();
     for (const m of data?.matches ?? []) if (!t || `${m.home} ${m.away} ${m.league_name} ${m.country}`.toLowerCase().includes(t)) { const k = m.country + ", " + m.league_name; g.set(k, [...(g.get(k) ?? []), m]); }
     return [...g];
   }, [data, q]);
-  return <div className="stack" style={{ maxWidth: 1028, margin: "auto" }}><Stage title="Matches" side={<div className="plain"><Seg label="Sport" value={sport} onChange={setSport} options={SPORTS.slice(1)} /></div>}><Seg label="Day" value={d} onChange={setD} options={[[0, "Today"], [1, "Tomorrow"], [2, date(Date.now() + 2 * 864e5, { weekday: "short" })], [3, date(Date.now() + 3 * 864e5, { weekday: "short" })]]} /></Stage>
+  return <div className="stack" style={{ maxWidth: 1028, margin: "auto" }}><Stage title="Matches"><Seg label="Show" value={sport} onChange={setSport} options={SPORTS} /><Seg label="Day" value={d} onChange={setD} options={[[0, "Today"], [1, "Tomorrow"], [2, date(Date.now() + 2 * 864e5, { weekday: "short" })], [3, date(Date.now() + 3 * 864e5, { weekday: "short" })]]} /></Stage>
     <div className="stack" style={{ width: "100%", maxWidth: 776, margin: "0 auto" }}><input className="input" type="search" placeholder="Find a team or league" aria-label="Find a team or league" value={q} onChange={(e) => setQ(e.target.value)} />
-    {error && !data ? <Fail error={error} retry={reload} /> : !data ? <Spin /> : !groups.length ? <Empty title={q ? "No match found" : "No games listed"}>{q ? "Try a shorter name." : "Try another day."}</Empty>
+    {error && !data ? <Fail error={error} retry={reload} /> : !data ? <Spin /> : best ? (strong.length ? <div className="card list">{strong.map((p) => <PickCard key={p.id} p={p} add />)}</div> : <Empty title={q ? "No match found" : "No picks here yet"}>{q ? "Try a shorter name." : "Look under Football or Basketball for every game."}</Empty>) : !groups.length ? <Empty title={q ? "No match found" : "No games listed"}>{q ? "Try a shorter name." : "Try another day."}</Empty>
       : groups.map(([name, list]) => <section key={name} className="stack tight"><h2 className="small soft" style={{ marginTop: 8 }}>{name}</h2><div className="card list">{list.map((m) => <MatchRow key={m.id} m={m} />)}</div></section>)}</div>
   </div>;
 }
+const short = (o) => (o.place?.where ?? "Pick").replace(" (incl. overtime)", "").replace("Double Chance", "DC").replace("Over/Under", "O/U");
 function MatchRow({ m }) {
   const body = <><div className="soft small num" style={{ width: 40 }}>{m.state === "scheduled" ? clock(m.kickoff) : m.state === "live" ? <span className="win">Live</span> : m.state === "final" ? "FT" : "Off"}</div>
-    <div className="grow stack" style={{ gap: 4 }}>{[["home", "logo_h", "hs"], ["away", "logo_a", "as"]].map(([k, l, s]) => <div className="row" style={{ gap: 7 }} key={k}><Crest src={m[l]} name={m[k]} size={22} /><span className="cut grow">{m[k]}</span>{m.state !== "scheduled" && <b className="num">{m[s]}</b>}</div>)}</div>
-    {m.pick ? <><div className="small" style={{ textAlign: "right", maxWidth: "27%" }}>{m.pick.label}</div><Chance p={m.pick.p} size={46} /></> : <span className="small soft">{m.locked ? "Locked" : ""}</span>}</>;
+    <div className="grow stack" style={{ gap: 4 }}>{[["home", "logo_h", "hs"], ["away", "logo_a", "as"]].map(([k, l, s]) => <div className="row" style={{ gap: 7 }} key={k}><Crest src={m[l]} name={m[k]} size={22} /><span className="cut grow">{m[k]}</span>{m.state !== "scheduled" && <b className="num">{m[s]}</b>}</div>)}{m.pick && <div className="small soft">{short(m.pick)}: <b>{m.pick.place?.tap ?? m.pick.label}</b></div>}</div>
+    {m.pick ? <><Chance p={m.pick.p} size={46} />{m.state === "scheduled" && <AddPick m={m} o={m.pick} />}</> : <span className="small soft">{m.locked ? "Locked" : ""}</span>}</>;
   return <Link className="row pad" style={{ textDecoration: "none", padding: "11px 15px" }} to={m.locked ? "/app/plan" : "/app/match/" + encodeURIComponent(m.id)}>{body}</Link>;
 }
 
@@ -57,15 +53,15 @@ export function Match() {
   if (!data) return <Spin />;
   const m = data.match, foot = m.sport === "football", o = Object.fromEntries(m.options.map((x) => [x.market, x]));
   const sides = foot ? [["1", m.home], ["X", "Draw"], ["2", m.away]] : [["H", m.home], ["A", m.away]];
-  const rest = m.options.filter((x) => !sides.some(([k]) => k === x.market)).filter((x) => foot || x.p >= .5);
+  const markets = [...m.options.reduce((g, x) => { const k = x.place?.where ?? "Other"; return g.set(k, [...(g.get(k) ?? []), x]); }, new Map())];
   return <div className="stack loose" style={{ maxWidth: 720, margin: "auto" }}>
     <header className="stack tight" style={{ paddingTop: 12 }}><button className="link" style={{ justifySelf: "start" }} onClick={() => nav(-1)}>Back</button>
       <div className="mhead"><p className="small">{m.league_name}, {date(m.kickoff, { weekday: "short", day: "numeric", month: "short" })}, {clock(m.kickoff)}</p><h1><span><Crest src={m.logo_h} name={m.home} size={52} />{m.home}<Form list={m.form[0]} /></span><i>{m.state !== "scheduled" && m.hs != null ? `${m.hs}–${m.as}` : "v"}</i><span><Crest src={m.logo_a} name={m.away} size={52} />{m.away}<Form list={m.form[1]} /></span></h1></div></header>
     <div><div className={"tribar " + m.sport}>{sides.map(([k]) => <span key={k} className={{ 1: "h", H: "h", X: "d", 2: "a", A: "a" }[k]} style={{ flex: Math.max(.12, o[k].p) }}>{pct(o[k].p)}</span>)}</div><div className="triname">{sides.map(([k, n]) => <span className="cut" key={k}>{n}</span>)}</div></div>
     {m.grid && <section className="stack"><h2>Score map</h2><ScoreMap grid={m.grid} home={m.home} away={m.away} /></section>}
-    {m.pick && <section className="stack"><h2>The pick</h2><div className="card pick"><div className="row between"><div className="grow"><h3>{m.pick.label}</h3><p className="small" style={{ marginTop: 6 }}><Price o={m.pick} /></p></div><Chance p={m.pick.p} price={m.pick.price_known ? m.pick.price : null} size={92} /></div><ul className="small">{m.reasons.map((r) => <li key={r}>{r}</li>)}</ul>{m.state === "scheduled" && <div className="row"><BetButton text={`${m.home} v ${m.away}: ${m.pick.label}`} /></div>}</div></section>}
+    {m.pick && <section className="stack"><h2>The pick</h2><div className="card pick"><div className="row between"><div className="grow stack tight"><h3>{m.pick.label}</h3><p className="small"><Where o={m.pick} /></p><p className="small"><Price o={m.pick} /></p></div><Chance p={m.pick.p} price={m.pick.price_known ? m.pick.price : null} size={92} /></div>{m.pick.place?.means && <p className="small">{m.pick.place.means}</p>}<ul className="small">{m.reasons.map((r) => <li key={r}>{r}</li>)}</ul>{m.state === "scheduled" && <div className="row wrap"><BetButton legs={[{ ...m.pick, id: m.id, home: m.home, away: m.away }]} /><AddPick wide m={m} o={m.pick} /></div>}</div></section>}
     <section className="stats"><div><div className="v num">{m.exp.map((x) => (foot ? x.toFixed(1) : x)).join(" – ")}</div><div className="k">{foot ? "Expected goals" : "Projected score"}</div></div>{foot && m.scores && <div><div className="v num">{m.scores[0].slice(0, 2).join("–")}</div><div className="k">Likeliest score, {pct(m.scores[0][2])}</div></div>}{m.corners && <div><div className="v num">{m.corners}</div><div className="k">Expected corners</div></div>}<div><div className="v num">{m.rating.join(" / ")}</div><div className="k">Team rating</div></div></section>
-    <section className="stack"><h2>Every chance</h2><div className="card list"><div className="mk small soft"><span>Market</span><span>Chance</span><span /><span>Fair</span></div>{rest.map((x) => <div className="mk" key={x.market}><span>{x.label}</span><Bar p={x.p} price={x.price_known ? x.price : null} sport={m.sport} /><b className="num">{pct(x.p)}</b><span className="num soft">{x.fair.toFixed(2)}</span></div>)}</div><p className="small soft">Fair is the odds with no bookmaker cut. Anything lower pays you less than the risk.</p></section>
+    <section className="stack"><h2>Pick your own</h2><div className="card list">{markets.map(([name, list]) => <div key={name} className="mkt"><h3 className="small soft">{name}</h3>{list.map((x) => <div className="mk" key={x.market}><b>{x.place?.tap ?? x.label}</b><Bar p={x.p} price={x.price_known ? x.price : null} sport={m.sport} /><b className="num">{pct(x.p)}</b><AddPick m={m} o={x} /></div>)}</div>)}</div><p className="small soft">The bar is our chance. Tap + to put a bet in your slip.</p></section>
     {m.form.some((f) => f.length) && <section className="stack"><h2>Last games</h2><div className="cols" style={{ gap: 14 }}>{[m.home, m.away].map((n, i) => <div className="card list" key={n}><div className="pad small"><b>{n}</b></div>{[...m.form[i]].reverse().map((g) => <div className="row small" style={{ padding: "8px 15px" }} key={g[5]}><Form list={[g]} /><b className="num">{g[1]}–{g[2]}</b><span className="grow cut soft">{g[4] === "H" ? "v" : "at"} {g[3]}</span></div>)}</div>)}</div></section>}
   </div>;
 }

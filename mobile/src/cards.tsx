@@ -7,28 +7,34 @@ import { api, clock, pct } from "./api";
 import { useApp } from "./app-state";
 import type { Go } from "./nav";
 import { C } from "./theme";
-import type { Bookmaker, LockedPick, LockedSlip, Option, Pick, Slip, User } from "./types";
+import type { Bookmaker, Leg, LockedPick, LockedSlip, Option, Pick, Slip, User } from "./types";
 import { Chance } from "./bubbles";
-import { Btn, Crest, Field, Note, Row, Sheet, Soft, st, Status, T, Tag, useJob } from "./ui";
+import { Btn, Crest, Field, Note, Row, Seg, Sheet, Soft, st, Status, T, Tag, useJob } from "./ui";
 
 export const BOOK: Record<Bookmaker, string> = { sportybet: "SportyBet", stake: "Stake" };
-const TIER: Record<string, string> = { banker: "Banker", strong: "Strong", lean: "Lean" };
+type Placed = { home: string; away: string; label: string; place?: Option["place"] };
+/** The picks as plain lines, in SportyBet's own words. */
+export const listText = (l: Placed[]) => l.map((x, i) => `${l.length > 1 ? i + 1 + ". " : ""}${x.home} v ${x.away}: ${x.place ? `${x.place.where}, ${x.place.tap}` : x.label}`).join("\n");
+export function Where({ o }: { o: { place?: Option["place"] } }) { return o.place ? <Soft style={{ flexShrink: 1 }}>{o.place.where}: <T w="b" size={13.5}>{o.place.tap}</T></Soft> : <View />; }
 
 export function ChooseBookmaker({ onClose, then }: { onClose: () => void; then?: (b: Bookmaker) => void }) {
   const { setUser, say, config } = useApp();
   const pick = (b: Bookmaker) => { onClose(); then?.(b); api<{ user: User }>("/me", { bookmaker: b }, "PATCH").then((r) => setUser(r.user), (e: Error) => say(e.message)); };
   return <Sheet title="Where do you bet?" onClose={onClose}><Row>{(Object.keys(config?.links ?? BOOK) as Bookmaker[]).map((b) => <View key={b} style={{ flex: 1 }}><Btn kind="line" onPress={() => pick(b)}>{BOOK[b]}</Btn></View>)}</Row><Soft>You choose once. We open it for you and never ask for your password there.</Soft></Sheet>;
 }
-/** Opens the bookmaker with the slip ready when we have its code, or with the pick copied. */
-export function BetButton({ slip, text }: { slip?: Slip; text: string }) {
-  const { user, config, say } = useApp(), [ask, setAsk] = useState(false), mine = user?.bookmaker;
-  const go = async (b: Bookmaker) => {
-    const ready = b === "sportybet" ? slip?.code && "https://sportybet.com/?shareCode=" + slip.code : slip?.stake, url = ready || config?.links[b];
-    if (!url) return say("No connection. Try again.");
-    if (!ready) { await Clipboard.setStringAsync(text).catch(() => undefined); say(`Pick copied. Find it on ${BOOK[b]}.`); }
-    return Linking.openURL(url).catch(() => say(`Could not open ${BOOK[b]}`));
+/** With a booking code the whole slip opens ready. Without one, a short list says what to tap. */
+export function BetButton({ slip, legs }: { slip?: Slip; legs?: Placed[] }) {
+  const { user, config, say } = useApp(), [ask, setAsk] = useState(false), [how, setHow] = useState<{ b: Bookmaker; url: string } | null>(null), mine = user?.bookmaker, all: Placed[] = slip?.legs ?? legs ?? [];
+  const open = (url: string, b: Bookmaker) => Linking.openURL(url).catch(() => say(`Could not open ${BOOK[b]}`));
+  const go = (b: Bookmaker) => {
+    const ready = b === "sportybet" ? slip?.code && "https://sportybet.com/?shareCode=" + slip.code : slip?.stake, url = config?.links[b];
+    if (ready) return void open(ready, b);
+    return url ? setHow({ b, url }) : say("No connection. Try again.");
   };
-  return <><Btn small onPress={() => (mine ? void go(mine) : setAsk(true))}>{mine ? `Bet on ${BOOK[mine]}` : "Place this bet"}</Btn>{ask && <ChooseBookmaker onClose={() => setAsk(false)} then={(b) => void go(b)} />}</>;
+  return <><Btn small onPress={() => (mine ? go(mine) : setAsk(true))}>{mine ? `Bet on ${BOOK[mine]}` : "Place this bet"}</Btn>{ask && <ChooseBookmaker onClose={() => setAsk(false)} then={go} />}
+    {how && <Sheet title={`On ${BOOK[how.b]}`} onClose={() => setHow(null)}><Soft>{all.length > 1 ? "Find each match and tap these. We copy the list for you." : "Find the match and tap this. We copy it for you."}</Soft>
+      {all.map((l, i) => <Row key={i} style={{ alignItems: "flex-start" }}><View style={{ width: 24, height: 24, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: "#86e3b1" }}><T w="b" size={13}>{i + 1}</T></View><View style={{ flex: 1 }}><T size={15}>{l.home} v {l.away}</T>{l.place && <Soft>{l.place.where}</Soft>}<T w="b" size={17}>{l.place?.tap ?? l.label}</T></View></Row>)}
+      <Btn onPress={async () => { await Clipboard.setStringAsync(listText(all)).catch(() => undefined); void open(how.url, how.b); }}>{`Copy and open ${BOOK[how.b]}`}</Btn></Sheet>}</>;
 }
 export function TrackSheet({ item, onClose }: { item: { id: string; label: string; title: string; p: number; price: number | null }; onClose: () => void }) {
   const { say, user } = useApp(), job = useJob(), [odds, setOdds] = useState(item.price?.toFixed(2) ?? ""), [stake, setStake] = useState(""), o = Number(odds.replace(",", ".")), s = Number(stake.replace(/\D/g, "")), low = o > 1 && o * item.p < 1;
@@ -38,28 +44,30 @@ export function TrackSheet({ item, onClose }: { item: { id: string; label: strin
     <Btn busy={job.busy} off={!(o > 1) || !(s > 0)} onPress={() => job.run(async () => { await api("/bets", { ref: item.id, odds: o, stake: s }); say("Added to my bets"); onClose(); })}>Track it</Btn><Soft>This keeps your own record. It does not place the bet.</Soft></Sheet>;
 }
 
-export function PriceLine({ o, value }: { o: Option; value?: boolean }) {
-  return o.price_known ? <Soft>{value ? "Best price" : "Odds"} <T w="b" size={13.5} num>{((value && o.best_price) || o.price).toFixed(2)}</T> good from {o.min_odds.toFixed(2)}</Soft> : <Soft>Take it at <T w="b" size={13.5} num>{o.min_odds.toFixed(2)}</T> or higher</Soft>;
+export function PriceLine({ o, value }: { o: { price_known: boolean; price: number; best_price?: number; min_odds: number }; value?: boolean }) {
+  return o.price_known ? <Soft>Odds <T w="b" size={13.5} num>{((value && o.best_price) || o.price).toFixed(2)}</T></Soft> : <Soft><T w="b" size={13.5} num>{o.min_odds.toFixed(2)}</T> or more</Soft>;
 }
-export function PickCard({ p }: { p: Pick | LockedPick }) {
+export function PickCard({ p, leg }: { p: Pick | LockedPick | (Leg & { kind?: undefined }); leg?: boolean }) {
   const nav = useNavigation<Go>(), [open, setOpen] = useState(false), [track, setTrack] = useState(false);
-  if (p.locked) return <Row style={{ padding: 15 }}><Lock size={16} color={C.soft} /><View style={{ flex: 1 }}><T size={14}>{p.league_name} <Soft>{clock(p.kickoff)}</Soft></T></View><Tag>{TIER[p.tier] ?? p.tier}</Tag></Row>;
+  if (p.locked) return <Row style={{ padding: 15 }}><Lock size={16} color={C.soft} /><View style={{ flex: 1 }}><T size={14}>{p.league_name} <Soft>{clock(p.kickoff)}</Soft></T></View></Row>;
   const value = p.kind === "value", price = p.price_known ? (value ? p.best_price ?? p.price : p.price) : null, before = p.status === "open" && Date.parse(p.kickoff) > Date.now(), Chev = open ? ChevronUp : ChevronDown;
   return <View style={{ padding: 15, gap: 12 }}>
     <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => setOpen(!open)} style={{ gap: 11 }}>
-      <Row between><Soft lines={1} style={{ flex: 1 }}>{p.league_name}, {clock(p.kickoff)}</Soft><Row style={{ gap: 6 }}>{p.free && <Tag tone="won">Free today</Tag>}{p.status === "open" && p.live?.state === "live" ? <Tag tone="won">{p.live.hs}–{p.live.as}</Tag> : p.status === "open" && !value ? <Tag>{TIER[p.tier] ?? p.tier}</Tag> : <Status s={p.status} />}</Row></Row>
-      <Row><View style={{ width: 46, height: 38 }}><Crest src={p.logo_h} name={p.home} size={28} /><View style={{ position: "absolute", right: 0, bottom: 0 }}><Crest src={p.logo_a} name={p.away} size={28} /></View></View><View style={{ flex: 1 }}><T w="s" size={16.5}>{p.label}</T><Soft lines={1}>{p.home} {p.score ? p.score.join("–") : "v"} {p.away}</Soft></View><Chance p={p.p} price={price} /></Row>
-      <Row between><PriceLine o={p} value={value} /><Chev size={17} color={C.soft} /></Row>
+      <Row between><Soft lines={1} style={{ flex: 1 }}>{p.league_name}, {clock(p.kickoff)}</Soft><Row style={{ gap: 6 }}>{p.free && <Tag tone="won">Free today</Tag>}{p.status === "open" && p.live?.state === "live" ? <Tag tone="won">{p.live.hs}–{p.live.as}</Tag> : p.status === "open" && value ? <Tag>Value</Tag> : <Status s={p.status} />}</Row></Row>
+      <Row><View style={{ width: 46, height: 38 }}><Crest src={p.logo_h} name={p.home} size={28} /><View style={{ position: "absolute", right: 0, bottom: 0 }}><Crest src={p.logo_a} name={p.away} size={28} /></View></View><View style={{ flex: 1 }}><T w="s" size={16.5}>{p.label}</T><Soft>{p.home} {p.score ? p.score.join("–") : "v"} {p.away}</Soft></View><Chance p={p.p} price={price} /></Row>
+      <Row between><Where o={p} /><Row style={{ gap: 6 }}><PriceLine o={p} value={value} /><Chev size={17} color={C.soft} /></Row></Row>
     </Pressable>
-    {open && <View style={{ gap: 12 }}>{!!p.reasons?.length && <View style={{ gap: 5 }}>{p.reasons.map((r) => <Row key={r} style={{ alignItems: "flex-start", gap: 8 }}><T size={14} color={C.mid}>–</T><T size={14} style={{ flex: 1 }}>{r}</T></Row>)}</View>}
-      <Row style={{ flexWrap: "wrap" }}>{before && <BetButton text={`${p.home} v ${p.away}: ${p.label}`} />}<Btn small kind="line" onPress={() => nav.navigate("Match", { id: p.match_id })}>All chances</Btn>{before && <Btn small kind="line" onPress={() => setTrack(true)}>Track</Btn>}</Row></View>}
+    {open && <View style={{ gap: 12 }}>{!!p.place?.means && <T size={14}>{p.place.means}</T>}{!!p.reasons?.length && <View style={{ gap: 5 }}>{p.reasons.map((r) => <Row key={r} style={{ alignItems: "flex-start", gap: 8 }}><T size={14} color={C.mid}>–</T><T size={14} style={{ flex: 1 }}>{r}</T></Row>)}</View>}
+      <Row style={{ flexWrap: "wrap" }}>{before && <BetButton legs={[p]} />}<Btn small kind="line" onPress={() => nav.navigate("Match", { id: p.match_id })}>All chances</Btn>{before && !leg && <Btn small kind="line" onPress={() => setTrack(true)}>Track</Btn>}</Row></View>}
     {track && <TrackSheet item={{ id: p.id, title: `${p.home} v ${p.away}`, label: p.label, p: p.p, price }} onClose={() => setTrack(false)} />}</View>;
 }
-export function SlipCard({ s }: { s: Slip | LockedSlip }) {
-  const [open, setOpen] = useState(false), [track, setTrack] = useState(false), n = s.locked ? s.count : s.legs.length, Chev = open ? ChevronUp : ChevronDown;
-  return <View style={st.card}>
-    <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} disabled={s.locked} onPress={() => setOpen(!open)} style={{ flexDirection: "row", alignItems: "center", gap: 10, padding: 14 }}><View style={{ flex: 1 }}><Row style={{ gap: 7 }}><T w="s" size={16}>{s.name} slip</T><Status s={s.status} /></Row><Soft>{n} legs, {pct(s.p)} chance all land</Soft></View><T w="b" size={25} num>{s.price.toFixed(2)}</T>{s.locked ? <Lock size={16} color={C.soft} /> : <Chev size={17} color={C.soft} />}</Pressable>
-    {open && !s.locked && <View style={{ borderTopWidth: 1, borderColor: C.line, paddingHorizontal: 15, paddingBottom: 14 }}>{s.legs.map((l) => <Row key={l.id} between style={{ paddingVertical: 10, borderBottomWidth: 1, borderColor: C.line }}><View style={{ flex: 1 }}><T w="s">{l.label}</T><Soft lines={1}>{l.home} v {l.away}, {clock(l.kickoff)}</Soft></View>{l.status === "open" ? <T w="s" num>{l.price.toFixed(2)}</T> : <Status s={l.status} />}</Row>)}
-      {s.status === "open" && Date.parse(s.kickoff) > Date.now() && <Row style={{ marginTop: 13 }}><BetButton slip={s} text={s.legs.map((l) => `${l.home} v ${l.away}: ${l.label}`).join("\n")} /><Btn small kind="line" onPress={() => setTrack(true)}>Track</Btn></Row>}</View>}
-    {track && !s.locked && <TrackSheet item={{ id: s.id, title: `${s.legs.length} legs`, label: s.name + " slip", p: s.p, price: s.price }} onClose={() => setTrack(false)} />}</View>;
+/** The day's picks: one slip, every leg shown like a pick, one button for all of it. */
+export function DaySlip({ slips }: { slips: (Slip | LockedSlip)[] }) {
+  const order = [...slips].sort((a, b) => Number(b.key === "balanced") - Number(a.key === "balanced")), [key, setKey] = useState(order[0]!.key), [track, setTrack] = useState(false), s = order.find((x) => x.key === key) ?? order[0]!, n = s.locked ? s.count : s.legs.length;
+  const row = { borderTopWidth: 1, borderColor: C.line } as const;
+  return <View style={st.card}><Row between style={{ padding: 15 }}>{order.length > 1 ? <Seg label="Which picks" value={s.key} onChange={setKey} options={order.map((x) => [x.key, x.name] as [string, string])} /> : <T w="b">{s.name}</T>}<Row style={{ gap: 7 }}><Status s={s.status} /><Soft>Odds</Soft><T w="b" size={23} num>{s.price.toFixed(2)}</T></Row></Row>
+    {s.locked ? <Row style={{ ...row, padding: 15 }}><Lock size={16} color={C.soft} /><T>{n} picks for members</T></Row> : s.legs.map((l) => <View key={l.id} style={row}><PickCard p={l} leg /></View>)}
+    <View style={{ ...row, padding: 15, gap: 12 }}><T size={14}>All {n} must land to win. We give that a <T w="b" size={14}>{pct(s.p)}</T> chance, about 1 time in {Math.max(2, Math.round(1 / s.p))}.</T>
+      {!s.locked && s.status === "open" && Date.parse(s.kickoff) > Date.now() && <Row><BetButton slip={s} /><Btn small kind="line" onPress={() => setTrack(true)}>Track</Btn></Row>}</View>
+    {track && !s.locked && <TrackSheet item={{ id: s.id, title: `${n} picks`, label: s.name + " slip", p: s.p, price: s.price }} onClose={() => setTrack(false)} />}</View>;
 }

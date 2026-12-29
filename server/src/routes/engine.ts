@@ -1,5 +1,8 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
+import { env } from "../env.js";
+import { queueQuietly } from "../mail.js";
+import { place } from "../place.js";
 import { mustWorker } from "../auth.js";
 import { bets, getKv, dayOf, matches, nowIso, picks, setKv, slips } from "../db.js";
 import { push } from "../notify.js";
@@ -55,7 +58,11 @@ export async function engineRoutes(app: FastifyInstance) {
     }
     let wonSlip = "";
     for (const s of b.slips) {
-      if (s.kickoff > now) await slips.updateOne({ id: s.id }, { $setOnInsert: { ...s, status: "open", received_at: now } }, { upsert: true });
+      if (s.kickoff > now) {
+        const r = await slips.updateOne({ id: s.id }, { $setOnInsert: { ...s, status: "open", received_at: now } }, { upsert: true });
+        // The owner makes the booking code by hand, so tell them the moment there is something to book.
+        if (r.upsertedCount && s.key === "balanced" && env.ADMIN_EMAIL) queueQuietly("code:" + s.id, { kind: "account", to: env.ADMIN_EMAIL, subject: `Make the SportyBet code for ${s.day}`, lines: ["The new picks are ready. Tap these on SportyBet, press Book bet, then paste the code in the admin:", ...s.legs.map((l) => { const w = place(String(l["market"]), String(l["home"]), String(l["away"])); return `${l["home"]} v ${l["away"]}: ${w ? `${w.where}, ${w.tap}` : l["label"]}`; }), "With the code saved, every customer opens the whole slip in one tap."], button: { text: "Paste the code", url: env.SITE_URL + "/admin/picks" } });
+      }
       else {
         const old = await slips.findOne({ id: s.id, status: "open" });
         if (!old || old["legs"].length !== s.legs.length) continue;
@@ -72,7 +79,7 @@ export async function engineRoutes(app: FastifyInstance) {
     for (const [day, key, when] of [[today, "picks_push", "Today's"], [tomorrow, "picks_push_next", "Tomorrow's"]] as const) {
       if (!fresh || (day === today && new Date().getUTCHours() < 6) || (await getKv(key, "")) === day) continue;
       const n = await picks.countDocuments({ day, kind: "daily", kickoff: { $gt: now } });
-      if (n >= 1) { await setKv(key, day); void push("picks", { title: `${when} picks are in`, body: `${n} pick${n === 1 ? " is" : "s are"} ready, each with its real chance and the lowest odds to accept.`, url: "/app" }).catch(() => undefined); }
+      if (n >= 1) { await setKv(key, day); void push("picks", { title: `${when} picks are in`, body: "Open the app to see them, with the real chance of each one.", url: "/app" }).catch(() => undefined); }
     }
     if (wonSlip) void push("results", { title: `${wonSlip} slip landed`, body: "Every leg came in. See it on the record.", url: "/app/record" }).catch(() => undefined);
     return { new_picks: fresh, settled: settled.length };

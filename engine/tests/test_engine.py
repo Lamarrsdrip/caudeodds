@@ -150,3 +150,18 @@ def test_ratings_only_replay_matches_full_replay():
     full, lean = bb.build_features(h)[1], bb.build_ratings(h)
     assert (full.base, full.hca) == (lean.base, lean.hca) and full.teams.keys() == lean.teams.keys()
     assert all(st(full.teams[k]) == st(lean.teams[k]) for k in full.teams)
+
+
+def test_basketball_only_offers_bets_people_can_find():
+    # SportyBet, 29 Dec 2026, Florida State v Syracuse: handicap +1.5 to +5.5, total 146.5 to 160.5.
+    q = dict(p_home=.42, margin=-2.5, sd_m=11.5, total=153.0, sd_t=17.0)
+    opts = pk.basketball_options(q, {"spread": 2.5, "total": 153.5})
+    hc = sorted(float(o["market"][3:]) for o in opts if o["market"].startswith("HH:"))
+    ou = sorted(float(o["market"][2:]) for o in opts if o["market"].startswith("O:"))
+    assert hc == [1.5, 2.5, 3.5] and ou[0] >= 146.5 and ou[-1] <= 160.5 and all(x % 1 == .5 for x in hc + ou)
+    assert all(round(a["p"] + b["p"], 3) == 1 for a, b in zip(opts[::2], opts[1::2]))
+    # Close games never get the half point that is the same as picking the winner.
+    assert not [o for o in pk.basketball_options(q, {"spread": 0.0, "total": None}) if o["market"][1:] in ("H:0.5", "H:-0.5", "A:0.5", "A:-0.5")]
+    # No bookmaker line yet: the winner only.
+    for none in (None, {}, {"spread": None, "total": float("nan")}):
+        assert [o["market"] for o in pk.basketball_options(q, none)] == ["H", "A"]
