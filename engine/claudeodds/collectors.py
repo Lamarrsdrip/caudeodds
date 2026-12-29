@@ -39,7 +39,7 @@ def fetch(url: str, tries: int = 3, gap: float = .7) -> requests.Response:
         _last[host] = time.time()
         try:
             r = _http.get(url, timeout=30)
-            if r.status_code in (400, 404):
+            if r.status_code in (400, 401, 403, 404):  # refusals do not change on a retry
                 r.raise_for_status()
             if r.ok:
                 return r
