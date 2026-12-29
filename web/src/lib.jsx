@@ -68,3 +68,5 @@ export const Brand = () => <><img src="/mark.png" alt="" width="30" height="30" 
 export function deviceId() {
   try { let d = localStorage.getItem("co_device"); if (!d) { d = crypto.randomUUID(); localStorage.setItem("co_device", d); } return d; } catch { return undefined; }
 }
+/** SportScore lets us use its fixtures and scores for free as long as this link shows on every page that has them. */
+export const Source = () => <p className="source">Sports data: <a href="https://sportscore.com/" target="_blank" rel="noopener">SportScore</a></p>;

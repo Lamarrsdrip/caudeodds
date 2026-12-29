@@ -102,3 +102,4 @@ details { border-top: 1px solid var(--line); padding: 16px 0; } summary { font: 
 @media (prefers-reduced-motion: reduce) { * { animation-duration: .01ms !important; transition: none !important; } html { scroll-behavior: auto; } @view-transition { navigation: none; } }
 .adm details.mini { border: 0; padding: 0; } .adm details.mini summary { padding: 4px 0; font-family: inherit; font-size: 14px; font-weight: 500; color: var(--soft); }
 .row.half > * { flex: 1 1 0; } .main:has(~ .myslip) { padding-bottom: calc(150px + env(safe-area-inset-bottom)); }
+.source { margin-top: 26px; text-align: center; font-size: 13px; color: var(--soft); } .source a { text-decoration-color: var(--gold); text-underline-offset: 3px; } .adm .source { margin: 0; text-align: left; }

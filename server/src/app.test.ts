@@ -345,7 +345,7 @@ describe("game bubbles on the home page", () => {
   });
 });
 
-describe("the 10,475-pick test page", () => {
+describe("the past-season test page", () => {
   it("shows the real totals and every page adds up", async () => {
     const { testData } = await import("./site/testdata.js"), t = testData();
     expect([t.total, t.won]).toEqual([10197, 8029]);

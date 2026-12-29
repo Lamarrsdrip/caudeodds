@@ -8,7 +8,7 @@ Football and basketball picks with the real chance of each one, the lowest odds 
 | `server/` | Accounts, trial, payments, AI chat, admin, public record (Fastify + MongoDB, same shape as XauCloud) | Hostinger |
 | `web/` | The app and admin screens (React). Built into `server/public` | Hostinger |
 
-No paid sports API is used. Results and prices come from football-data.co.uk, fixtures, live scores and NBA lines from ESPN's public feed.
+No paid sports API is used. Results and football prices come from football-data.co.uk. Fixtures, live scores and badges come from [SportScore](https://sportscore.com/developers/terms/), which is free, needs no key and allows about 10,000 requests a day, on one condition: every page that shows them carries a visible "SportScore" link (`Source` in the site and the phone app, the footer on public pages). Do not remove it. ESPN was used before; it refuses servers, so nothing reads from it now.
 
 ## Put it live
 

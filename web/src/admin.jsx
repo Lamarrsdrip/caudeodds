@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { Navigate, NavLink, Route, Routes } from "react-router-dom";
 import { Secret } from "./account.jsx";
 import { Status } from "./cards.jsx";
-import { ago, api, Brand, clock, date, Empty, Fail, dayOf, money, pct, Seg, Sheet, Spin, useApp, useJob, useLoad } from "./lib.jsx";
+import { ago, api, Brand, clock, date, Empty, Fail, dayOf, money, pct, Seg, Sheet, Spin, useApp, useJob, useLoad, Source } from "./lib.jsx";
 
 const MENU = [["Workspace", [["", "Overview", Home], ["users", "Users", Users]]], ["Money", [["payments", "Payments", Banknote]]], ["Predictions", [["picks", "Picks and slips", ListChecks], ["engine", "Engine", Cpu]]], ["Product", [["ai", "AI chat", MessageSquare], ["alerts", "Send alert", Bell], ["social", "X, Telegram, email", Send], ["seo", "Search and AI", Search]]], ["System", [["settings", "Settings", Settings2], ["activity", "Activity", Activity], ["account", "Admin account", KeyRound]]]];
 
@@ -53,7 +53,7 @@ function Payments() {
 function PicksAdmin() {
   const [d, setD] = useState(0), q = useLoad("/admin/picks?day=" + dayOf(d)), { toast } = useApp();
   return <div className="stack loose"><Head t="Picks and slips"><Seg label="Day" value={d} onChange={setD} options={[[-2, "2 days ago"], [-1, "Yesterday"], [0, "Today"], [1, "Tomorrow"]]} /></Head>
-    <Load q={q}>{(x) => <><p className="small soft">{x.matches} games studied. Picks lock when published, so there is no edit button here on purpose.</p>
+    <Load q={q}>{(x) => <><p className="small soft">{x.matches} games studied. Picks lock when published, so there is no edit button here on purpose.</p><Source />
       {x.slips.map((s) => <section className="card pad stack" key={s.id}><div className="row between"><h2>{s.name} slip <span className="num">{s.price.toFixed(2)}</span> <span className="small soft">{pct(s.p)} chance</span></h2>{s.status === "open" ? <span className={"tag " + (s.code ? "won" : "")}>{s.code ? "Code saved" : "No code yet"}</span> : <Status s={s.status} />}</div>
         {s.status === "open" && !s.code && <HowTo />}{s.status === "open" ? <Taps sporty admin legs={s.legs.map((l) => ({ ...l, when: clock(l.kickoff) }))} /> : <ol className="taps">{s.legs.map((l) => <li key={l.id}><span>{l.home} v {l.away}</span>{l.place && <span className="soft">{l.place.where}</span>}<b>{l.place?.tap ?? l.label} <Status s={l.status} /></b></li>)}</ol>}{s.status === "open" && <Code s={s} done={() => { toast("Saved. Customers can open it in one tap"); q.reload(); }} />}</section>)}
       {x.picks.length ? <div className="card scroll"><table><thead><tr><th>Time</th><th>Pick</th><th>Chance</th><th>Odds</th><th>Type</th><th>Result</th></tr></thead><tbody>{x.picks.map((p) => <tr key={p.id}><td className="num">{clock(p.kickoff)}</td><td><b>{p.label}</b><br /><span className="small soft">{p.home} {p.score?.join("–") ?? "v"} {p.away} · {p.league_name}</span></td><td className="num">{pct(p.p)}</td><td className="num">{(p.kind === "value" ? p.best_price : p.price).toFixed(2)}{!p.price_known && <span className="soft"> est.</span>}</td><td>{p.kind === "value" ? "Value" : p.tier === "banker" ? "Banker" : "Strong"}</td><td><Status s={p.status} />{p.status === "open" && <span className="small soft">Waiting</span>}</td></tr>)}</tbody></table></div> : <Empty title="No picks for this day">The engine publishes up to 30 hours before kick-off.</Empty>}</>}</Load></div>;

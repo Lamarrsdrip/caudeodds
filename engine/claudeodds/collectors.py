@@ -1,7 +1,9 @@
 """Free data only. No paid sports API is used anywhere.
 
 football-data.co.uk  results since the 1990s, match stats and bookmaker prices
-ESPN public feed     fixtures, live scores, final scores, basketball lines
+SportScore           fixtures, live scores and final scores for every league. Free with a
+                     visible "SportScore" link on each page that shows them, about 10,000
+                     requests a day (https://sportscore.com/developers/terms/)
 """
 from __future__ import annotations
 
@@ -25,15 +27,22 @@ from .leagues import BASKETBALL, FOOTBALL
 from .store import HOOP, Store
 
 log = logging.getLogger("claudeodds.collect")
-FD, ESPN = "https://www.football-data.co.uk", "https://site.api.espn.com/apis/site/v2/sports"
+FD, SCORES = "https://www.football-data.co.uk", "https://sportscore.com/api/v1/fixtures/"
+DAY_LIMIT = 9000  # SportScore allows about 10,000 requests a day
 LONDON, NY = ZoneInfo("Europe/London"), ZoneInfo("America/New_York")
 _http = requests.Session()
-_http.headers["User-Agent"] = "Mozilla/5.0 (compatible; ClaudeOddsEngine/2.0)"
+_http.headers["User-Agent"] = "ClaudeOddsEngine/2.1 (+https://claudeodds.com)"
 _last: dict[str, float] = {}
+_used: dict[str, int] = {}
 
 
 def fetch(url: str, tries: int = 3, gap: float = .7) -> requests.Response:
     host = url.split("/")[2]
+    if host == "sportscore.com":
+        today = time.strftime("%Y%m%d", time.gmtime())
+        if _used.get(today, 0) >= DAY_LIMIT:
+            raise RuntimeError("SportScore daily limit reached, it opens again at midnight UTC")
+        _used[today] = _used.get(today, 0) + 1
     for n in range(tries):
         time.sleep(max(0, _last.get(host, 0) + gap - time.time()))
         _last[host] = time.time()
@@ -140,138 +149,62 @@ def football_price_board() -> pd.DataFrame:
     return d[d.league.isin(FOOTBALL)]
 
 
-# ------------------------------------------------------------------------ ESPN
-
-def american(x) -> float | None:
-    """-150 / '+220' / 'EVEN' -> decimal price."""
-    if x is None:
-        return None
-    s = str(x).strip().upper().replace("+", "")
-    if s in ("EVEN", "EV"):
-        return 2.0
-    try:
-        v = float(s)
-    except ValueError:
-        return None
-    if abs(v) < 100:
-        return None
-    return round(1 + (v / 100 if v > 0 else 100 / -v), 3)
-
-
-def _dig(o, *path):
-    for p in path:
-        o = o.get(p) if isinstance(o, dict) else None
-    return o
-
+# ------------------------------------------------------------------ SportScore
 
 def _num(x):
     try:
-        return float(re.sub(r"[^\d.+-]", "", str(x)))
-    except ValueError:
+        return float(x)
+    except (TypeError, ValueError):
         return None
 
 
-def parse_events(js: dict, sport: str, league: str) -> list[dict]:
+_STATE = {"upcoming": "scheduled", "live": "live", "interrupted": "live", "finished": "final", "postponed": "off", "abandoned": "off", "cancelled": "off"}
+
+
+def parse_fixtures(js: dict, sport: str, league: str, slug: str) -> list[dict]:
     out = []
-    for e in js.get("events") or []:
+    for m in js.get("matches") or []:
         try:
-            c = e["competitions"][0]
-            if sport == "basketball" and _dig(e, "season", "type") == 1:  # pre-season
+            state = _STATE.get(m["status"], "scheduled")
+            if m.get("competition_slug") != slug or not m["home_slug"] or not m["away_slug"]:
                 continue
-            sides = {x["homeAway"]: x for x in c["competitors"]}
-            h, a = sides["home"], sides["away"]
-            t = (e.get("status") or c.get("status"))["type"]
-            nm = t.get("name", "")
-            state = {"pre": "scheduled", "in": "live", "post": "final"}.get(t.get("state"), "scheduled")
-            if any(w in nm for w in ("POSTPONED", "CANCELED", "ABANDONED", "SUSPENDED", "FORFEIT")):
-                state = "off"
-            elif state == "final" and not t.get("completed"):
-                state = "off"
-            o = next((x for x in (c.get("odds") or e.get("odds") or []) if isinstance(x, dict)), {})
-            ml = lambda side: american(_dig(o, "moneyline", side, "close", "odds") or _dig(o, "moneyline", side, "open", "odds")
-                                       or _dig(o, f"{side}TeamOdds", "moneyLine") or (_dig(o, "drawOdds", "moneyLine") if side == "draw" else None))
-            spread = _num(_dig(o, "pointSpread", "home", "close", "line") or "")
-            row = {
-                "id": f"{league}-{e['id']}", "sport": sport, "league": league,
-                "kickoff": datetime.fromisoformat(e["date"].replace("Z", "+00:00")).astimezone(timezone.utc).isoformat(),
-                "home": h["team"]["displayName"], "away": a["team"]["displayName"], "state": state,
-                "hs": _num(h.get("score")) if state in ("live", "final") else None,
-                "as_": _num(a.get("score")) if state in ("live", "final") else None,
-                "clock": t.get("shortDetail") or "", "neutral": bool(c.get("neutralSite")),
-                "logo_h": h["team"].get("logo"), "logo_a": a["team"].get("logo"),
-                # Football is judged at 90 minutes, so extra-time finishes are flagged.
-                "extra": bool(sport == "football" and re.search(r"AET|PEN|OVERTIME|EXTRA", nm + t.get("shortDetail", ""), re.I)),
-                "ml_h": ml("home"), "ml_d": ml("draw"), "ml_a": ml("away"),
-                "spread": spread if spread is not None else o.get("spread"), "total": o.get("overUnder"),
-                "over": american(_dig(o, "total", "over", "close", "odds")), "under": american(_dig(o, "total", "under", "close", "odds")),
-            }
-            out.append(row)
-        except (KeyError, TypeError, StopIteration, ValueError) as err:
-            log.debug("skipped event: %s", err)
+            k = datetime.fromisoformat(m["time"].replace("Z", "+00:00")).astimezone(timezone.utc)
+            minute, text = m.get("live_minute"), str(m.get("status_text") or "")
+            # The feed calls college halves "quarters", so college games only say Live.
+            clock = "" if state != "live" else "Live" if league == "NCAAB" else f"{minute}'" if minute and "half" in text.lower() and sport == "football" else text or "Live"
+            show = state in ("live", "final")
+            out.append({"id": f"{league}-ss-{k:%Y%m%d}-{m['home_slug']}-{m['away_slug']}", "src": "ss", "sport": sport, "league": league, "kickoff": k.isoformat(),
+                        "home": m["home"].strip(), "away": m["away"].strip(), "state": state, "hs": _num(m.get("home_score")) if show else None, "as_": _num(m.get("away_score")) if show else None,
+                        "clock": clock[:40], "neutral": False, "logo_h": m.get("home_logo") or None, "logo_a": m.get("away_logo") or None, "spread": None, "total": None, "ml_h": None, "ml_a": None})
+        except (KeyError, TypeError, ValueError, AttributeError) as err:
+            log.debug("skipped match: %s", err)
     return out
 
 
-def scoreboard(sport: str, league: str, start: datetime, end: datetime) -> list[dict]:
-    slug, extra = (FOOTBALL[league][3], "") if sport == "football" else (BASKETBALL[league][2], BASKETBALL[league][4])
-    if not slug:
-        return []
-    path = "soccer" if sport == "football" else "basketball"
-    # ESPN answers 400 to a date range (dates=A-B) since late 2026. Short spans go one day at a time;
-    # long ones (learning team names over 200 days) one calendar month at a time, cut back to the span.
-    out: dict[str, dict] = {}
-    if (end.date() - start.date()).days > 10:
-        keys, m = [], start.replace(day=1)
-        while m.date() <= end.date():
-            keys.append(f"{m:%Y%m}")
-            m = (m + timedelta(days=32)).replace(day=1)
-        lo, hi = start.date().isoformat(), end.date().isoformat()
-        keep = lambda e: lo <= e["kickoff"][:10] <= hi
-    else:
-        keys = [f"{start + timedelta(days=i):%Y%m%d}" for i in range((end.date() - start.date()).days + 1)]
-        keep = lambda e: True
-    for k in keys:
-        for e in parse_events(fetch(f"{ESPN}/{path}/{slug}/scoreboard?limit=1000&dates={k}{extra}").json(), sport, league):
-            if keep(e):
-                out[e["id"]] = e
+def scoreboard(sport: str, league: str, days: list[str]) -> list[dict]:
+    """Every game of one league on the given UTC days (YYYY-MM-DD)."""
+    slug, out = (FOOTBALL[league][3] if sport == "football" else BASKETBALL[league][2]), {}
+    for day in days:
+        js = fetch(f"{SCORES}?sport={sport}&date={day}&competition={slug}&limit=200").json()
+        got = parse_fixtures(js, sport, league, slug)
+        if js.get("matches") and not got:
+            log.warning("SportScore %s: %d games came under another league name", league, len(js["matches"]))
+        out.update({e["id"]: e for e in got})
     return list(out.values())
 
 
 def save_events(st: Store, rows: list[dict]) -> None:
+    # The table is called espn after the first source it held.
     st.upsert("espn", ["id", "sport", "league", "kickoff", "home", "away", "state", "hs", "as_", "body"],
               [(r["id"], r["sport"], r["league"], r["kickoff"], r["home"], r["away"], r["state"], r["hs"], r["as_"], json.dumps(r)) for r in rows])
     hoop = [r for r in rows if r["sport"] == "basketball" and r["state"] == "final" and r["hs"] and r["as_"]]
     old = {}
-    for r in hoop:  # keep the closing line: finished games often lose their prices
+    for r in hoop:  # keep the closing line when we have one
         day = datetime.fromisoformat(r["kickoff"]).astimezone(NY).strftime("%Y-%m-%d")
         r["_day"] = day
-        x = st.db.execute("SELECT spread,total,ml_h,ml_a FROM hoop WHERE league=? AND home=? AND away=? AND date=?", (r["league"], r["home"], r["away"], day)).fetchone()
-        old[r["id"]] = x or st.get("line:" + r["id"]) or (None,) * 4
-    st.upsert("hoop", HOOP, [(r["league"], r["_day"], r["home"], r["away"], r["hs"], r["as_"], float(r["neutral"]),
-                              *(b if b is not None else a for a, b in zip((r["spread"], r["total"], r["ml_h"], r["ml_a"]), old[r["id"]]))) for r in hoop])
-    for r in rows:
-        if r["sport"] == "basketball" and r["state"] == "scheduled" and r["spread"] is not None:
-            st.set("line:" + r["id"], [r["spread"], r["total"], r["ml_h"], r["ml_a"]])
-
-
-def backfill_basketball(st: Store, league: str, seasons: int) -> int:
-    now, n = datetime.now(timezone.utc), 0
-    done = set(st.get(f"backfill:{league}", []))
-    step = 4 if league == "NCAAB" else 14
-    day = datetime(now.year - seasons, 9, 1, tzinfo=timezone.utc)
-    while day < now:
-        end, key = day + timedelta(days=step - 1), day.strftime("%Y%m%d")
-        if key not in done and (day.month in BASKETBALL[league][5] or end.month in BASKETBALL[league][5]):
-            try:
-                rows = scoreboard("basketball", league, day, end)
-                save_events(st, rows)
-                n += len(rows)
-                if end < now - timedelta(days=3):
-                    done.add(key)
-            except Exception as e:
-                log.warning("backfill %s %s: %s", league, key, e)
-            st.set(f"backfill:{league}", sorted(done))
-        day += timedelta(days=step)
-    return n
+        x = st.db.execute("SELECT spread,total,ml_h,ml_a,neutral FROM hoop WHERE league=? AND home=? AND away=? AND date=?", (r["league"], r["home"], r["away"], day)).fetchone()
+        old[r["id"]] = x or (*(st.get("line:" + r["id"]) or (None,) * 4), 0.0)
+    st.upsert("hoop", HOOP, [(r["league"], r["_day"], r["home"], r["away"], r["hs"], r["as_"], old[r["id"]][4], *old[r["id"]][:4]) for r in hoop])
 
 
 # --------------------------------------------------------------- team name match
@@ -301,20 +234,21 @@ def similar(a: str, b: str) -> float:
     return max(difflib.SequenceMatcher(None, x, y).ratio(), .9 * shared if shared == 1 else .6 * shared)
 
 
-def match_teams(espn: pd.DataFrame, fd: pd.DataFrame) -> dict[str, str]:
-    """Learn which ESPN name is which football-data name.
+def match_teams(feed: pd.DataFrame, known: pd.DataFrame, careful: bool = False) -> dict[str, str]:
+    """Learn which name in the score feed is which team in our own history.
 
     Two clues are added together: how alike the names look, and how often both
-    sources show the same score on the same day for that pair of teams.
+    sources show the same score on the same day for that pair of teams. With hundreds of
+    colleges sharing words (Miami, Delaware, Michigan) a likeness alone is not enough: careful.
     """
-    if espn.empty or fd.empty:
+    if feed.empty or known.empty:
         return {}
-    E, F = sorted(set(espn.home) | set(espn.away)), sorted(set(fd.home) | set(fd.away))
+    E, F = sorted(set(feed.home) | set(feed.away)), sorted(set(known.home) | set(known.away))
     votes = defaultdict(float)
     by_day = defaultdict(list)
-    for r in fd.itertuples():
+    for r in known.itertuples():
         by_day[r.date.date()].append(r)
-    for g in espn[espn.state == "final"].itertuples():
+    for g in feed[feed.state == "final"].itertuples():
         day = datetime.fromisoformat(g.kickoff).date()
         hits = [r for k in (-1, 0, 1) for r in by_day.get(day + timedelta(days=k), []) if r.hg == g.hs and r.ag == g.as_]
         for r in hits:
@@ -324,4 +258,6 @@ def match_teams(espn: pd.DataFrame, fd: pd.DataFrame) -> dict[str, str]:
     V = np.array([[votes[e, f] for f in F] for e in E])
     share = V / np.maximum(V.sum(axis=1, keepdims=True), 3)
     i, j = linear_sum_assignment(-(S + 1.5 * share))
+    if careful:
+        return {E[a]: F[b] for a, b in zip(i, j) if S[a, b] >= .97 or (V[a, b] >= 1.5 and share[a, b] >= .45) or (S[a, b] >= .8 and V[a, b] >= .9)}
     return {E[a]: F[b] for a, b in zip(i, j) if S[a, b] >= .84 or (share[a, b] >= .45 and V[a, b] >= 2) or (S[a, b] >= .55 and share[a, b] >= .25)}

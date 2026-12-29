@@ -4,7 +4,7 @@ import { createRoot } from "react-dom/client";
 import { BrowserRouter, Link, Navigate, NavLink, Outlet, Route, Routes, useLocation, useNavigationType } from "react-router-dom";
 import { Auth, Me } from "./account.jsx";
 import { Plan } from "./pay.jsx";
-import { api, Brand, Ctx, daysLeft, Spin, useApp } from "./lib.jsx";
+import { api, Brand, Ctx, daysLeft, Spin, useApp, Source } from "./lib.jsx";
 import { Ask, Bets, Match, Matches, Picks, Record } from "./pages.jsx";
 import { InstallBar } from "./install.jsx";
 import { MySlip } from "./myslip.jsx";
@@ -18,7 +18,7 @@ function Shell() {
   const { user } = useApp(), { pathname } = useLocation(), chat = pathname === "/app/ask" && user;
   return <><header className="top"><div className="in"><Link to="/app" className="brand"><Brand /></Link><nav className="nav row" style={{ gap: 2 }}>{TABS.map(([p, t]) => <NavLink key={p} to={p} end={p === "/app"}>{t}</NavLink>)}</nav>
     {!user ? <Link className="pill" to="/join">Start free</Link> : user.plan !== "paid" || !user.active ? <Link className="pill" to="/app/plan">{user.active ? `${daysLeft(user.access_until)} free days left` : "See plans"}</Link> : <span />}</div></header>
-    {chat ? <Outlet /> : <main className="main"><Outlet /></main>}
+    {chat ? <Outlet /> : <main className="main"><Outlet />{/^\/app(\/matches|\/match\/.*|\/record)?$/.test(pathname) && <Source />}</main>}
     <MySlip /><InstallBar /><nav className="tabs" aria-label="Main">{TABS.map(([p, t, I]) => <NavLink key={p} to={p} end={p === "/app"}><I size={21} aria-hidden="true" />{t}</NavLink>)}</nav></>;
 }
 const Member = () => (useApp().user ? <Outlet /> : <Navigate to="/join" replace />);

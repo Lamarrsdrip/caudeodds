@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Animated, Image, KeyboardAvoidingView, Modal, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, type TextInputProps, type TextStyle, View, type ViewStyle } from "react-native";
+import { ActivityIndicator, Animated, Image, KeyboardAvoidingView, Modal, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, type TextInputProps, type TextStyle, View, type ViewStyle, Linking } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ChevronLeft } from "lucide-react-native";
 import type { ApiError } from "./api";
@@ -87,3 +87,5 @@ export const st = StyleSheet.create({
   btn: { flexDirection: "row", gap: 7, minHeight: 52, paddingHorizontal: 20, borderRadius: 99, borderWidth: 1.5, borderColor: C.navy, backgroundColor: C.navy, alignItems: "center", justifyContent: "center" },
   input: { minHeight: 50, borderWidth: 1.5, borderColor: "rgba(10,59,46,.18)", borderRadius: 15, paddingHorizontal: 14, fontSize: 16, fontFamily: F.r, color: C.ink, backgroundColor: "rgba(255,255,255,.88)" },
 });
+/** SportScore lets us use its fixtures and scores for free as long as this link shows on every screen that has them. */
+export const Source = () => <Pressable accessibilityRole="link" hitSlop={8} onPress={() => void Linking.openURL("https://sportscore.com/").catch(() => undefined)} style={{ alignSelf: "center", marginTop: 14 }}><Soft>Sports data: <T size={14} style={{ textDecorationLine: "underline" }}>SportScore</T></Soft></Pressable>;

@@ -11,7 +11,7 @@ import requests
 from claudeodds.leagues import BASKETBALL, FOOTBALL
 
 SEED = Path(__file__).resolve().parent.parent / "seed"
-ESPN_STYLE = {"Man United": "Manchester United", "Man City": "Manchester City", "Nott'm Forest": "Nottingham Forest", "Ath Madrid": "Atlético Madrid", "Ath Bilbao": "Athletic Club",
+FEED_STYLE = {"LA Clippers": "Los Angeles Clippers", "Man United": "Manchester United", "Man City": "Manchester City", "Nott'm Forest": "Nottingham Forest", "Ath Madrid": "Atlético Madrid", "Ath Bilbao": "Athletic Club",
               "Inter": "Internazionale", "Milan": "AC Milan", "Ein Frankfurt": "Eintracht Frankfurt", "M'gladbach": "Borussia Mönchengladbach", "Paris SG": "Paris Saint-Germain", "Newcastle": "Newcastle United",
               "Tottenham": "Tottenham Hotspur", "West Ham": "West Ham United", "Leeds": "Leeds United", "Sociedad": "Real Sociedad", "Betis": "Real Betis", "Dortmund": "Borussia Dortmund", "Leverkusen": "Bayer Leverkusen"}
 
@@ -31,6 +31,8 @@ class FakeFeeds:
         self.foot = d[d.league.isin(leagues) & (d.date >= "2025-07-01")]
         self.nba = pd.read_csv(SEED / "nba.csv.gz")
         self.finals: dict[str, tuple] = {}
+        self.live: dict[str, tuple] = {}
+        self.asked: list = []
         self.games = []
         for lg in leagues:
             season = self.foot[(self.foot.league == lg) & (self.foot.date >= "2026-07-01")]
@@ -43,8 +45,8 @@ class FakeFeeds:
         for i in range(0, 14, 2):
             self.games.append(dict(id=f"nba{i}", sport="basketball", league="NBA", home=nt[i], away=nt[-i - 1], k=self.now + timedelta(hours=10 + i % 4), o=[-326 + 60 * i, 263 - 20 * i, -8.5 + 1.5 * i, 219.5 + i]))
 
-    def espn_name(self, n):
-        return ESPN_STYLE.get(n, n)
+    def feed_name(self, n):
+        return FEED_STYLE.get(n, n)
 
     def __call__(self, url, **_):
         if "/new/" in url or "new_league" in url:
@@ -60,32 +62,26 @@ class FakeFeeds:
             d = self.foot[(self.foot.league == m[2]) & (self.foot.date >= f"{y}-07-01") & (self.foot.date < f"{int(y) + 1}-07-01")]
             return Reply("\ufeffDiv,Date,Time,HomeTeam,AwayTeam,FTHG,FTAG,HST,AST,HC,AC,AvgH,AvgD,AvgA,Avg>2.5,Avg<2.5\n" + "\n".join(
                 f"{r.league},{pd.Timestamp(r.date):%d/%m/%Y},15:00,{r.home},{r.away},{r.hg},{r.ag},{r.hst},{r.ast},{r.hc},{r.ac},{r.o1},{r.ox},{r.o2},{r.o_o25},{r.o_u25}" for r in d.itertuples()))
-        assert not re.search(r"dates=\d{8}-\d{8}", url), "ESPN answers 400 to a date range: " + url
-        m = re.search(r"/(soccer|basketball)/([\w.-]+)/scoreboard\?.*dates=(\d{6,8})", url)
-        if len(m[3]) == 8:
-            a = b = datetime.strptime(m[3], "%Y%m%d").strftime("%Y-%m-%d")
-        else:  # a whole month
-            a = f"{m[3][:4]}-{m[3][4:]}-01"
-            b = f"{m[3][:4]}-{m[3][4:]}-31"
-        ev = []
-        if m[1] == "soccer":
-            lg = next(k for k, v in FOOTBALL.items() if v[3] == m[2])
-            for i, r in enumerate(self.foot[(self.foot.league == lg) & (self.foot.date >= a) & (self.foot.date <= b)].itertuples()):
-                ev.append(self.event(f"r{lg}{r.Index}", r.date + "T15:00Z", r.home, r.away, (r.hg, r.ag)))
-        else:
-            lg = next(k for k, v in BASKETBALL.items() if v[2] == m[2])
+        m = re.search(r"sportscore\.com/api/v1/fixtures/\?sport=(\w+)&date=(\d{4}-\d\d-\d\d)&competition=([\w-]+)&limit=200$", url)
+        assert m, "unknown address: " + url
+        self.asked.append((m[3], m[2]))
+        sport, day, slug = m[1], m[2], m[3]
+        lg, out = next(k for k, v in (FOOTBALL if sport == "football" else BASKETBALL).items() if v[3 if sport == "football" else 2] == slug), []
+        if sport == "football":
+            for r in self.foot[(self.foot.league == lg) & (self.foot.date == day)].itertuples():
+                out.append(self.match(slug, day + "T15:00:00+00:00", r.home, r.away, (r.hg, r.ag)))
+        elif lg == "NBA":  # an evening in New York is already the next day in UTC
+            eve = str((datetime.fromisoformat(day) - timedelta(days=1)).date())
+            for r in self.nba[self.nba.date == eve].itertuples():
+                out.append(self.match(slug, day + "T00:30:00+00:00", r.home, r.away, (r.hp, r.ap)))
         for g in self.games:
-            if g["league"] == lg and a <= g["k"].strftime("%Y-%m-%d") <= b:
-                ev.append(self.event(g["id"], g["k"].strftime("%Y-%m-%dT%H:%MZ"), g["home"], g["away"], self.finals.get(g["id"]), g))
-        return Reply(json.dumps({"events": ev}))
+            if g["league"] == lg and g["k"].strftime("%Y-%m-%d") == day:
+                out.append(self.match(slug, g["k"].isoformat(), g["home"], g["away"], self.finals.get(g["id"]), self.live.get(g["id"])))
+        return Reply(json.dumps({"sport": sport, "date": day, "count": len(out), "matches": out}))
 
-    def event(self, id_, date, home, away, score, g=None):
-        side = lambda n, ha, s: {"homeAway": ha, "score": str(int(s)) if s is not None else "0", "team": {"displayName": self.espn_name(n), "logo": None}}
-        sc = score or (None, None)
-        c = {"competitors": [side(home, "home", sc[0]), side(away, "away", sc[1])]}
-        if g and g["sport"] == "basketball":
-            o = g["o"]
-            c["odds"] = [{"provider": {"name": "X"}, "spread": o[2], "overUnder": o[3], "moneyline": {"home": {"close": {"odds": f"{o[0]:+d}"}}, "away": {"close": {"odds": f"{o[1]:+d}"}}},
-                          "pointSpread": {"home": {"close": {"line": f"{o[2]:+g}", "odds": "-110"}}}}]
-        t = {"name": "STATUS_FULL_TIME", "state": "post", "completed": True, "shortDetail": "FT"} if score else {"name": "STATUS_SCHEDULED", "state": "pre", "completed": False, "shortDetail": "Scheduled"}
-        return {"id": id_, "date": date, "season": {"type": 2}, "status": {"type": t}, "competitions": [c]}
+    def match(self, slug, time, home, away, score, live=None):
+        s, name = score or live or (None, None), self.feed_name
+        text = lambda x: None if x is None else str(int(x))
+        return {"home": name(home), "away": name(away), "home_logo": "https://img.thesports.com/x.png", "away_logo": "", "home_score": text(s[0]), "away_score": text(s[1]),
+                "status": "finished" if score else "live" if live else "upcoming", "status_text": "Finished" if score else "1st half" if live else "Not started", "live_minute": "26" if live else None,
+                "time": time, "home_slug": re.sub(r"\W+", "-", name(home).lower()), "away_slug": re.sub(r"\W+", "-", name(away).lower()), "competition_slug": slug}

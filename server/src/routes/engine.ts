@@ -10,7 +10,7 @@ import { announce } from "../site/discover.js";
 import { matchSlug, matchUrl } from "../site/kit.js";
 
 const chance = z.number().gt(0).lt(1), iso = z.string().refine((s) => !Number.isNaN(Date.parse(s))).transform((s) => new Date(s).toISOString());
-const logo = z.string().url().startsWith("https://a.espncdn.com/").nullish().catch(null);
+const logo = z.string().url().regex(/^https:\/\/(a\.espncdn|img\.thesports)\.com\//).nullish().catch(null);
 const core = { id: z.string().min(3).max(200), sport: z.enum(["football", "basketball"]), league_name: z.string().max(80), kickoff: iso, home: z.string().max(80), away: z.string().max(80), logo_h: logo, logo_a: logo };
 const match = z.looseObject({ ...core, day: z.string().length(10), options: z.array(z.looseObject({ market: z.string(), p: z.number() })).max(60) });
 const pick = z.looseObject({ ...core, match_id: z.string().max(200), kind: z.enum(["daily", "value"]), day: z.string().length(10), market: z.string().max(20), label: z.string().max(120), p: chance, price: z.number().min(1), status: z.enum(["open", "won", "lost", "void"]), score: z.array(z.number()).length(2).nullish(), settled_at: z.string().nullish() });

@@ -11,7 +11,7 @@ import type { Go } from "../nav";
 import { C } from "../theme";
 import type { Chat, FormGame, Match as M, RecordData, Sport, Today } from "../types";
 import * as Web from "expo-web-browser";
-import { Bar, Block, Btn, Card, Crest, Empty, Fail, Head, Lines, Note, Page, Row, Seg, Skeleton, Soft, st, Stats, Status, T, useJob } from "../ui";
+import { Bar, Block, Btn, Card, Crest, Empty, Fail, Head, Lines, Note, Page, Row, Seg, Skeleton, Soft, Source, st, Stats, Status, T, useJob } from "../ui";
 
 const SHOW = [["football", "Football"], ["basketball", "Basketball"]] as const;
 export function Picks() {
@@ -22,19 +22,22 @@ export function Picks() {
       {locked && slips.length > 0 && free.length > 0 && <Lines items={free.slice(0, 1).map((p) => <PickCard key={p.id} p={p} />)} />}
       {slips.length > 0 ? <DaySlip key={data.day} slips={slips} /> : free.length > 0 ? <Lines items={free.slice(0, 5).map((p) => <PickCard key={p.id} p={p} />)} /> : <Empty title="No picks here yet">They go live once the engine is sure enough.</Empty>}
       {d >= 0 && <Btn kind="line" onPress={() => nav.navigate("Matches" as never)}>Pick your own from all matches</Btn>}</>}
+    <Source />
   </Page>;
 }
 
+const minute = (c?: string) => (/^\d+(\+\d*)?'$/.test(c ?? "") ? c! : /half.?time/i.test(c ?? "") ? "HT" : "Live");
 export function Matches() {
   const [d, setD] = useState(0), [sport, setSport] = useState<Sport>("football"), [q, setQ] = useState(""), nav = useNavigation<Go>(), { data, error, reload, pull, pulling } = useLoad<{ matches: M[] }>(`/matches?day=${dayOf(d)}&sport=${sport}`, 60);
   const sections = useMemo(() => { const g = new Map<string, M[]>(), t = q.trim().toLowerCase(); for (const m of data?.matches ?? []) if (!t || `${m.home} ${m.away} ${m.league_name} ${m.country}`.toLowerCase().includes(t)) { const k = `${m.country}, ${m.league_name}`; g.set(k, [...(g.get(k) ?? []), m]); } return [...g].map(([title, x]) => ({ title, data: x })); }, [data, q]);
   return <View style={{ flex: 1 }}><Backdrop /><Head title="Matches"><Seg label="Sport" value={sport} onChange={setSport} options={SHOW} /><Seg label="Day" value={d} onChange={setD} options={[[0, "Today"], [1, "Tomorrow"], [2, weekday(2)], [3, weekday(3)]]} /></Head>
     <SectionList sections={sections} keyExtractor={(m) => m.id} onRefresh={pull} refreshing={pulling} keyboardDismissMode="on-drag" keyboardShouldPersistTaps="handled" stickySectionHeadersEnabled={false} contentContainerStyle={{ paddingBottom: 120, paddingHorizontal: 16 }}
       ListHeaderComponent={<View style={{ paddingTop: 10, paddingBottom: 2 }}><TextInput accessibilityLabel="Find a team or league" placeholder="Find a team or league" placeholderTextColor={C.mid} value={q} onChangeText={setQ} autoCorrect={false} style={st.input} /></View>}
+      ListFooterComponent={<Source />}
       ListEmptyComponent={<View style={{ paddingTop: 14 }}>{!data ? error ? <Fail error={error} retry={reload} /> : <Skeleton /> : <Empty title={q ? "No match found" : "No games listed"}>{q ? "Try a shorter name." : "Try another day."}</Empty>}</View>}
       renderSectionHeader={({ section }) => <View style={{ paddingTop: 18, paddingBottom: 8 }}><Soft w="s">{section.title}</Soft></View>}
       renderItem={({ item: m, index: i, section }) => <Pressable accessibilityRole="button" onPress={() => (m.locked ? nav.navigate("Plan") : nav.navigate("Match", { id: m.id }))} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 11, paddingHorizontal: 15, borderTopWidth: i ? 1 : 0, borderColor: C.line, backgroundColor: pressed ? "#fff" : C.glass, borderTopLeftRadius: i ? 0 : 22, borderTopRightRadius: i ? 0 : 22, borderBottomLeftRadius: i === section.data.length - 1 ? 22 : 0, borderBottomRightRadius: i === section.data.length - 1 ? 22 : 0 })}>
-        <Soft w="s" num style={{ width: 42 }} color={m.state === "live" ? C.win : C.soft}>{m.state === "scheduled" ? clock(m.kickoff) : m.state === "live" ? "Live" : m.state === "final" ? "FT" : "Off"}</Soft>
+        <Soft w="s" num style={{ width: 42 }} color={m.state === "live" ? C.win : C.soft}>{m.state === "scheduled" ? clock(m.kickoff) : m.state === "live" ? minute(m.clock) : m.state === "final" ? "FT" : "Off"}</Soft>
         <View style={{ flex: 1, gap: 5 }}>{([[m.home, m.logo_h, m.hs], [m.away, m.logo_a, m.as]] as const).map(([n, l, s]) => <Row key={n} style={{ gap: 8 }}><Crest src={l} name={n} /><T lines={1} style={{ flex: 1 }}>{n}</T>{m.state !== "scheduled" && s != null && <T w="b" num>{s}</T>}</Row>)}{m.pick && <Where o={m.pick} />}</View>
         {m.pick ? <Chance p={m.pick.p} size={46} /> : m.locked ? <Soft>Locked</Soft> : null}</Pressable>} /></View>;
 }
@@ -58,6 +61,7 @@ export function Match() {
     {m.grid && <Block title="Score map"><ScoreMap grid={m.grid} home={m.home} away={m.away} /></Block>}
     <Block title="Every chance" note="Fair is the odds with no bookmaker cut."><Lines items={rest.map((x) => <Row key={x.market} style={{ paddingHorizontal: 15, paddingVertical: 11 }}><View style={{ flex: 1.3 }}>{x.place ? <><Soft size={12.5}>{x.place.where}</Soft><T w="b" size={14.5}>{x.place.tap}</T></> : <T size={14.5}>{x.label}</T>}</View><Bar p={x.p} need={x.price_known ? 1 / x.price : null} /><T w="b" size={14.5} num style={{ width: 40, textAlign: "right" }}>{pct(x.p)}</T><Soft num style={{ width: 42, textAlign: "right" }}>{x.fair.toFixed(2)}</Soft></Row>)} /></Block>
     {m.form.some((f) => f.length) && <Block title="Last games">{[m.home, m.away].map((n, i) => <Lines key={n} items={[<View key="t" style={{ paddingHorizontal: 15, paddingVertical: 10 }}><T w="s">{n}</T></View>, ...[...m.form[i as 0 | 1]].reverse().map((g) => <Row key={g[5]} style={{ paddingHorizontal: 15, paddingVertical: 8 }}><Form list={[g]} /><T w="s" num>{g[1]}–{g[2]}</T><Soft lines={1} style={{ flex: 1 }}>{g[4] === "H" ? "v" : "at"} {g[3]}</Soft></Row>)]} />)}</Block>}
+    <Source />
   </Page>;
 }
 
@@ -84,5 +88,6 @@ export function Record() {
     {data.recent.length > 4 && <Card style={{ padding: 15, gap: 9 }}><T w="s" size={14}>Last {Math.min(60, data.recent.length)} picks, newest first</T><View accessible accessibilityLabel="Won and lost picks in order" style={{ flexDirection: "row", flexWrap: "wrap", gap: 4 }}>{data.recent.slice(0, 60).map((p) => <View key={p.id} style={{ width: 13, height: 13, borderRadius: 7, backgroundColor: p.status === "won" ? "#3cbf84" : p.status === "lost" ? "#e4676d" : C.mid }} />)}</View></Card>}
     {b && <Block title={`Test on ${b.daily_picks.toLocaleString("en-US")} past picks`} note={`${pct(b.daily_hit)} landed. The same stake on all of them still lost about ${Math.round(-b.daily_roi * 100)}%, because likely picks pay low odds.`}><Row><Btn small kind="line" onPress={() => void Web.openBrowserAsync(SITE + "/test")}>See every one</Btn></Row></Block>}
     {data.recent.length > 0 && <Block title="Latest results"><Lines items={data.recent.slice(0, 30).map((p) => <Row key={p.id} style={{ paddingHorizontal: 15, paddingVertical: 10 }}><View style={{ flex: 1 }}><T w="s" lines={1}>{p.label}</T><Soft lines={1}>{p.home} {p.score?.join("–") ?? "v"} {p.away}</Soft></View><Soft num>{pct(p.p)}</Soft><Status s={p.status} /></Row>)} /></Block>}</>}
+    <Source />
   </Page>;
 }
