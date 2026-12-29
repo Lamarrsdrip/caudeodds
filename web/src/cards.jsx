@@ -5,7 +5,6 @@ import { Link } from "react-router-dom";
 import { Chance, Duo, ScoreMap } from "./art.jsx";
 import { burst } from "./pop.js";
 import { api, clock, pct, Seg, Sheet, useApp, useJob } from "./lib.jsx";
-import { AddPick } from "./myslip.jsx";
 
 export const Status = ({ s, live }) => s === "won" ? <span className="tag won">Won</span> : s === "lost" ? <span className="tag lost">Lost</span> : s === "void" ? <span className="tag">Void</span>
   : live?.state === "live" ? <span className="tag on">{live.hs}–{live.as} · {live.clock}</span> : null;
@@ -14,7 +13,7 @@ export const Price = ({ o, value }) => o.price_known ? <span className="nob">Odd
 /** The market and the button, in SportyBet's words. */
 export const Where = ({ o }) => (o.place ? <span>{o.place.where}: <b className="nob">{o.place.tap}</b></span> : <span />);
 
-export function PickCard({ p, leg, add }) {
+export function PickCard({ p, leg }) {
   const [open, setOpen] = useState(false), [bet, setBet] = useState(false), started = Date.parse(p.kickoff) < Date.now(), value = p.kind === "value";
   if (p.locked) return <div className="lockrow"><Lock size={16} className="soft" aria-hidden="true" /><div className="grow"><div className="small"><b>{p.league_name}</b> <span className="soft">{clock(p.kickoff)}</span></div><div className="ghost" style={{ width: "62%", marginTop: 6 }} /></div></div>;
   const price = value ? p.best_price : p.price, before = !started && p.status === "open";
@@ -26,7 +25,6 @@ export function PickCard({ p, leg, add }) {
     </button>
     {open && <div className="stack tight small">{p.place?.means && <p>{p.place.means}</p>}{p.live?.grid && <ScoreMap grid={p.live.grid} home={p.home} away={p.away} />}{p.reasons?.length > 0 && <ul>{p.reasons.map((r) => <li key={r}>{r}</li>)}</ul>}
       <div className="row wrap">{before && <BetButton legs={[p]} />}<Link className="btn line mini" to={"/app/match/" + encodeURIComponent(p.match_id)}>All chances</Link>{before && !leg && <button className="btn line mini" onClick={() => setBet(true)}>Track</button>}</div></div>}
-    {add && before && <div className="row"><AddPick wide m={{ id: p.match_id, home: p.home, away: p.away, kickoff: p.kickoff }} o={{ market: p.market, label: p.label, place: p.place, p: p.p, price }} /></div>}
     {bet && <BetSheet item={{ id: p.id, title: `${p.home} v ${p.away}`, label: p.label, p: p.p, price: p.price_known ? price : null }} onClose={() => setBet(false)} />}
   </article>;
 }

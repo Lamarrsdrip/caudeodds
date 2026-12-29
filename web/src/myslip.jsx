@@ -14,9 +14,9 @@ const alive = () => { if (legs.some((l) => Date.parse(l.kickoff) <= Date.now()))
 export const useSlip = () => useSyncExternalStore((f) => { subs.add(f); return () => subs.delete(f); }, alive);
 
 /** One pick per match. Choosing another bet on the same match swaps it. */
-export function AddPick({ m, o, wide }) {
+export function AddPick({ m, o }) {
   const mine = useSlip().find((l) => l.id === m.id), on = mine?.market === o.market, { toast } = useApp();
-  if (Date.parse(m.kickoff) <= Date.now()) return wide ? null : <span className="addp" />;
+  if (Date.parse(m.kickoff) <= Date.now()) return <span className="addp" />;
   const tap = (e) => {
     e.preventDefault(); e.stopPropagation();
     if (on) return save(legs.filter((l) => l.id !== m.id));
@@ -24,7 +24,7 @@ export function AddPick({ m, o, wide }) {
     burst(e.currentTarget, "#86e3b1");
     return save([...legs.filter((l) => l.id !== m.id), { id: m.id, home: m.home, away: m.away, kickoff: m.kickoff, market: o.market, label: o.label, place: o.place, p: o.p, price: o.price }]);
   };
-  return <button type="button" className={wide ? "btn line mini" : "addp"} aria-pressed={on} aria-label={`${on ? "Remove from" : "Add to"} my slip: ${o.label}`} onClick={tap}>{on ? <Check size={16} /> : <Plus size={16} />}{wide ? (on ? "In my slip" : "Add to my slip") : null}</button>;
+  return <button type="button" className="addp" aria-pressed={on} aria-label={`${on ? "Remove from" : "Add to"} my slip: ${o.label}`} onClick={tap}>{on ? <Check size={16} /> : <Plus size={16} />}</button>;
 }
 
 /** A small pill above the tabs. It only shows once there is something in the slip. */
