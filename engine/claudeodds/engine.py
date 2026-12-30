@@ -403,7 +403,7 @@ class Engine:
             self.st.db.execute("UPDATE picks SET status=?,body=? WHERE id=?", (b["status"], json.dumps(b), pid))
             n += 1
         slips = self.st.get("slips", {})
-        for s in (s for day in slips.values() for s in day if s["status"] == "open"):
+        for s in (s for day in slips.values() for s in day if any(g["status"] == "open" for g in s["legs"])):  # a lost slip still shows how its other games ended
             for g in s["legs"]:
                 if g["status"] == "open" and g["kickoff"] < now().isoformat():
                     score, state = self._final(g["id"], g["kickoff"])

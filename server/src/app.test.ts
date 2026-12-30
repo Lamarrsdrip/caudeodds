@@ -75,6 +75,15 @@ describe("engine record cannot be faked", () => {
     expect(now).toEqual({ ...old, day: next }); expect((await D.picks.findOne({ id: "night:daily" }))!["day"]).toBe(next); expect((await D.slips.findOne({ id: date + ":safe" }))!["day"]).toBe(next);
     await D.picks.deleteMany({ id: { $in: ["old:daily", "night:daily"] } }); await D.slips.deleteMany({ id: date + ":safe" });
   });
+  it("shows how every game of a lost slip ended, and keeps it lost", async () => {
+    const leg = (i: number, status: string) => ({ id: "s" + i, status, score: status === "open" ? null : [1, 0], kickoff: future(-2), market: "1", home: "A", away: "B", label: "A to win", p: .7, price: 1.4 });
+    const slip = (status: string, a: string, b: string) => ({ id: "x:balanced", key: "balanced", name: "Balanced", day: D.dayOf(), kickoff: future(-2), price: 2, p: .5, status, legs: [leg(1, a), leg(2, b)] }), read = async () => { const s = (await D.slips.findOne({ id: "x:balanced" }))!; return [s["status"], ...s["legs"].map((l: any) => l.status)]; };
+    await D.slips.insertOne(slip("open", "open", "open"));
+    expect((await sync({ slips: [slip("lost", "lost", "open")] })).body.settled).toBe(1); expect(await read()).toEqual(["lost", "lost", "open"]);
+    expect((await sync({ slips: [slip("lost", "lost", "won")] })).body.settled).toBe(0); expect(await read()).toEqual(["lost", "lost", "won"]);
+    await sync({ slips: [slip("won", "won", "won")] }); expect(await read()).toEqual(["lost", "lost", "won"]);
+    await D.slips.deleteMany({ id: "x:balanced" });
+  });
   it("settles after kick-off, once", async () => {
     await D.picks.updateOne({ id: "m1:daily" }, { $set: { kickoff: future(-2) } });
     expect((await sync({ picks: [mk("m1", -2, { status: "won", score: [2, 0] })] })).body.settled).toBe(1);

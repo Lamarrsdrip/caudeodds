@@ -66,11 +66,12 @@ export async function engineRoutes(app: FastifyInstance) {
         if (r.upsertedCount && s.key === "balanced" && env.ADMIN_EMAIL) queueQuietly("code:" + s.id, { kind: "account", to: env.ADMIN_EMAIL, subject: `Make the SportyBet code for ${day}`, lines: ["The new picks are ready. Tap these on SportyBet, press Book Bet, then paste the code in the admin:", ...s.legs.map((l) => { const w = place(String(l["market"]), String(l["home"]), String(l["away"])); return `${l["home"]} v ${l["away"]}: ${w ? `${w.where}, ${w.tap}` : l["label"]}`; }), "With the code saved, every customer opens the whole slip in one tap."], button: { text: "Paste the code", url: env.SITE_URL + "/admin/picks" } });
       }
       else {
-        const old = await slips.findOne({ id: s.id, status: "open" });
-        if (!old || old["legs"].length !== s.legs.length) continue;
-        const legs = (old["legs"] as Record<string, unknown>[]).map((l, i) => ({ ...l, status: s.legs[i]!.status, score: s.legs[i]!["score"] ?? null }));
-        await slips.updateOne({ id: s.id }, { $set: { status: s.status, legs } });
-        if (s.status !== "open") { settled.push(s.id); if (s.status === "won") wonSlip = s.name; await settleBets(s.id, s.status); }
+        // A lost slip stays lost, but its other games still get their result.
+        const old = await slips.findOne({ id: s.id }), was = (old?.["legs"] ?? []) as Record<string, unknown>[], open = old?.["status"] === "open";
+        if (!old || was.length !== s.legs.length || (!open && !was.some((l) => l["status"] === "open"))) continue;
+        const legs = was.map((l, i) => (l["status"] === "open" ? { ...l, status: s.legs[i]!.status, score: s.legs[i]!["score"] ?? null } : l));
+        await slips.updateOne({ id: s.id }, { $set: { legs, ...(open ? { status: s.status } : {}) } });
+        if (open && s.status !== "open") { settled.push(s.id); if (s.status === "won") wonSlip = s.name; await settleBets(s.id, s.status); }
       }
     }
     if (b.scores.length) await matches.bulkWrite(b.scores.map(({ id, ...s }) => ({ updateOne: { filter: { id }, update: { $set: s } } })), { ordered: false });

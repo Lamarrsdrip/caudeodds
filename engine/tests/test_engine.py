@@ -257,6 +257,14 @@ def test_a_day_is_chosen_from_all_its_games(tmp_path, monkeypatch):
     mine = {s["id"]: s for s in slips()}
     assert set(mine) == {"2026-12-30:safe", "2026-12-31:balanced", "2026-12-31:balanced:2", "2026-12-31:safe"}
     assert all(s["kickoff"] >= "2026-12-31T11" for i, s in mine.items() if i in ("2026-12-31:balanced:2", "2026-12-31:safe"))
+    # A lost slip still shows how its other games ended.
+    lost = {"id": "old", "key": "safe", "kickoff": "2026-12-29T19:00:00+00:00", "status": "lost", "legs": [{"id": n, "status": st, "kickoff": "2026-12-29T19:00:00+00:00", "market": "H"} for n, st in (("a", "lost"), ("b", "open"))]}
+    e.st.set("slips", {**e.st.get("slips", {}), "2026-12-29": [lost]})
+    monkeypatch.setattr(e, "_final", lambda i, k: ((90, 80), "final") if i == "b" else (None, "wait"))
+    e.settle()
+    done = next(s for s in slips() if s["id"] == "old")
+    assert [done["status"]] + [g["status"] for g in done["legs"]] == ["lost", "lost", "won"]
+    e.st.set("slips", {k: v for k, v in e.st.get("slips", {}).items() if k != "2026-12-29"})
     e._publish(cards, set())
     assert len(slips()) == 4 and len(picks()) == 2 * pk.DAILY_LIMIT
     assert [str(pk.next_open(at(t)))[:16] for t in ("2026-12-30T16:59", "2026-12-30T17:00")] == ["2026-12-30 17:00", "2026-12-31 17:00"]
