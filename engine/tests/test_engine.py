@@ -224,3 +224,11 @@ def test_basketball_only_offers_bets_people_can_find():
     # No bookmaker line yet: the winner only.
     for none in (None, {}, {"spread": None, "total": float("nan")}):
         assert [o["market"] for o in pk.basketball_options(q, none)] == ["H", "A"]
+
+
+def test_a_day_of_big_favourites_still_gets_a_safe_slip():
+    """Four short prices only reach about 1.6. That used to mean no Safe slip at all."""
+    day = [{"id": i, "options": [pk._mk("H", p, base="ML"), pk._mk("A", 1 - p, base="ML")]} for i, p in enumerate((.84, .84, .835, .83, .83, .82))]
+    safe = next(s for s in pk.build_slips(day) if s["key"] == "safe")
+    assert len(safe["legs"]) == 4 and 1.5 <= safe["price"] < 1.75 and .45 < safe["p"] < .60
+    assert not [s for s in pk.build_slips(day[:3]) if s["key"] == "safe"]  # Three such games are too few to be worth it.
