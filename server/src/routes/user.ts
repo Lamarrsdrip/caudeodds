@@ -177,9 +177,9 @@ export async function userRoutes(app: FastifyInstance) {
   // ------------------------------------------------------------------ my bets
   app.get("/api/bets", async (req) => {
     const u = await mustUser(req), rows = await bets.find({ user_id: u.id }, { projection: { _id: 0, user_id: 0 } }).sort({ created_at: -1 }).limit(300).toArray();
-    const done = rows.filter((b) => b["status"] === "won" || b["status"] === "lost"), month = dayOf().slice(0, 7);
+    const done = rows.filter((b) => b["status"] === "won" || b["status"] === "lost"), month = nowIso().slice(0, 7);
     return { bets: rows, stats: { staked: done.reduce((a, b) => a + b["stake"], 0), profit: done.reduce((a, b) => a + (b["status"] === "won" ? b["stake"] * (b["odds"] - 1) : -b["stake"]), 0), won: done.filter((b) => b["status"] === "won").length, settled: done.length,
-      month: rows.filter((b) => dayOf(Date.parse(b["created_at"])).startsWith(month)).reduce((a, b) => a + b["stake"], 0), limit: u.stake_limit ?? null } };
+      month: rows.filter((b) => String(b["created_at"]).startsWith(month)).reduce((a, b) => a + b["stake"], 0), limit: u.stake_limit ?? null } };
   });
   app.post("/api/bets", async (req) => {
     const u = await mustUser(req), b = z.object({ ref: z.string().max(200), odds: z.number().min(1.01).max(1000), stake: z.number().positive().max(1e8) }).parse(req.body);

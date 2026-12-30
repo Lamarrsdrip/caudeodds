@@ -4,7 +4,7 @@ import { env } from "../env.js";
 import { queueQuietly } from "../mail.js";
 import { place } from "../place.js";
 import { mustWorker } from "../auth.js";
-import { bets, getKv, dayOf, matches, nowIso, picks, setKv, slips } from "../db.js";
+import { bets, DAY_START, getKv, dayOf, matches, nowIso, picks, regroup, setKv, slips } from "../db.js";
 import { push } from "../notify.js";
 import { announce } from "../site/discover.js";
 import { matchSlug, matchUrl } from "../site/kit.js";
@@ -34,7 +34,7 @@ export async function engineRoutes(app: FastifyInstance) {
   app.post("/api/engine/matches", { bodyLimit: 12_000_000 }, async (req) => {
     await mustWorker(req);
     const now = nowIso(), rows = z.object({ matches: z.array(match).max(100) }).parse(req.body).matches.filter((m) => m.kickoff > now);
-    const r = rows.length ? await matches.bulkWrite(rows.map((m) => ({ updateOne: { filter: { id: m.id }, update: { $set: { ...m, updated_at: now }, $setOnInsert: { state: "scheduled", slug: matchSlug(m) } }, upsert: true } })), { ordered: false }) : null;
+    const r = rows.length ? await matches.bulkWrite(rows.map((m) => ({ updateOne: { filter: { id: m.id }, update: { $set: { ...m, day: dayOf(Date.parse(m.kickoff)), updated_at: now }, $setOnInsert: { state: "scheduled", slug: matchSlug(m) } }, upsert: true } })), { ordered: false }) : null;
     // Search engines only hear about games they have not seen yet.
     announce(Object.keys(r?.upsertedIds ?? {}).map((i) => rows[Number(i)]!).filter((m) => Number(m["rank"] ?? 99) <= 18).map((m) => matchUrl(m)));
     return { saved: rows.length };
@@ -43,13 +43,15 @@ export async function engineRoutes(app: FastifyInstance) {
     await mustWorker(req);
     const now = nowIso();
     const b = z.object({ picks: z.array(pick).max(5000), slips: z.array(slip).max(200), scores: z.array(z.object({ id: z.string(), state: z.enum(["live", "final", "off"]), hs: z.number().nullable(), as: z.number().nullable(), clock: z.string().max(60) })).max(5000), status: z.looseObject({}) }).parse(req.body);
+    // Runs once, here and not at start-up: the test copy of an update shares this database but the engine never writes to it.
+    if ((await getKv("day_start", 0)) !== DAY_START) { await regroup(); await setKv("day_start", DAY_START); }
     let fresh = 0;
     const settled: string[] = [];
     // The record is honest because the server refuses to: add a pick after kick-off,
     // change one that is published, or re-open one that is settled.
     for (const p of b.picks) {
       if (p.kickoff > now) {
-        const r = await picks.updateOne({ id: p.id }, { $setOnInsert: { ...p, status: "open", received_at: now } }, { upsert: true });
+        const r = await picks.updateOne({ id: p.id }, { $setOnInsert: { ...p, day: dayOf(Date.parse(p.kickoff)), status: "open", received_at: now } }, { upsert: true });
         fresh += r.upsertedCount;
       } else if (p.status !== "open") {
         const r = await picks.updateOne({ id: p.id, status: "open", kickoff: { $lte: now } }, { $set: { status: p.status, score: p.score ?? null, settled_at: p.settled_at ?? now } });
@@ -59,9 +61,9 @@ export async function engineRoutes(app: FastifyInstance) {
     let wonSlip = "";
     for (const s of b.slips) {
       if (s.kickoff > now) {
-        const r = await slips.updateOne({ id: s.id }, { $setOnInsert: { ...s, status: "open", received_at: now } }, { upsert: true });
+        const day = dayOf(Date.parse(s.kickoff)), r = await slips.updateOne({ id: s.id }, { $setOnInsert: { ...s, day, status: "open", received_at: now } }, { upsert: true });
         // The owner makes the booking code by hand, so tell them the moment there is something to book.
-        if (r.upsertedCount && s.key === "balanced" && env.ADMIN_EMAIL) queueQuietly("code:" + s.id, { kind: "account", to: env.ADMIN_EMAIL, subject: `Make the SportyBet code for ${s.day}`, lines: ["The new picks are ready. Tap these on SportyBet, press Book Bet, then paste the code in the admin:", ...s.legs.map((l) => { const w = place(String(l["market"]), String(l["home"]), String(l["away"])); return `${l["home"]} v ${l["away"]}: ${w ? `${w.where}, ${w.tap}` : l["label"]}`; }), "With the code saved, every customer opens the whole slip in one tap."], button: { text: "Paste the code", url: env.SITE_URL + "/admin/picks" } });
+        if (r.upsertedCount && s.key === "balanced" && env.ADMIN_EMAIL) queueQuietly("code:" + s.id, { kind: "account", to: env.ADMIN_EMAIL, subject: `Make the SportyBet code for ${day}`, lines: ["The new picks are ready. Tap these on SportyBet, press Book Bet, then paste the code in the admin:", ...s.legs.map((l) => { const w = place(String(l["market"]), String(l["home"]), String(l["away"])); return `${l["home"]} v ${l["away"]}: ${w ? `${w.where}, ${w.tap}` : l["label"]}`; }), "With the code saved, every customer opens the whole slip in one tap."], button: { text: "Paste the code", url: env.SITE_URL + "/admin/picks" } });
       }
       else {
         const old = await slips.findOne({ id: s.id, status: "open" });

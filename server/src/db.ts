@@ -57,5 +57,12 @@ export async function getKv<T>(key: string, fallback: T): Promise<T> { const d =
 export async function setKv(key: string, value: unknown): Promise<void> { await kv.updateOne({ _id: key }, { $set: { value } }, { upsert: true }); }
 export const nowIso = () => new Date().toISOString();
 /** Calendar day in UTC, which is how picks are grouped for everyone. */
-export const dayOf = (t = Date.now()) => new Date(t).toISOString().slice(0, 10);
+/** A day of games runs from 05:00 to 05:00 UTC, so a late NBA night belongs to the evening it started in. The engine and the apps use the same hour. */
+export const DAY_START = 5;
+export const dayOf = (t = Date.now()) => new Date(t - DAY_START * 3600_000).toISOString().slice(0, 10);
+/** Puts everything already saved under the day it now belongs to. Only the grouping moves: the pick, chance, price and result stay as published. */
+export async function regroup(): Promise<void> {
+  const day = { $dateToString: { date: { $subtract: [{ $toDate: "$kickoff" }, DAY_START * 3600_000] }, format: "%Y-%m-%d" } };
+  await Promise.all([matches, picks, slips].map((c) => c.updateMany({ kickoff: { $type: "string" } }, [{ $set: { day } }])));
+}
 export const log = (who: string, action: string, detail: unknown = null) => audit.insertOne({ at: nowIso(), who, action, detail });

@@ -34,7 +34,11 @@ export const stakes = (n, sign = "$") => sign + Math.round(n).toLocaleString("en
 const zone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
 export const clock = (iso) => new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 export const date = (iso, o = { day: "numeric", month: "short" }) => new Date(iso).toLocaleDateString("en-GB", o);
-export const dayOf = (add = 0) => new Date(Date.now() + add * 864e5).toISOString().slice(0, 10);
+/** A day of games runs from 05:00 to 05:00 UTC, the same as on the server, so tonight's NBA games are under Today. */
+export const dayOf = (add = 0) => new Date(Date.now() + add * 864e5 - 5 * 36e5).toISOString().slice(0, 10);
+export const weekday = (add) => new Date(dayOf(add) + "T12:00:00Z").toLocaleDateString("en-GB", { weekday: "short", timeZone: "UTC" });
+/** When a day's picks are published: 12 hours before that day starts. */
+export const opensAt = (add) => new Date(Date.parse(dayOf(add) + "T05:00:00Z") - 12 * 36e5).toISOString();
 export const ago = (iso) => { if (!iso) return "never"; const m = Math.round((Date.now() - Date.parse(iso)) / 6e4); return m < 1 ? "just now" : m < 60 ? m + " min ago" : m < 1440 ? Math.round(m / 60) + " h ago" : Math.round(m / 1440) + " days ago"; };
 export const daysLeft = (iso) => Math.max(0, Math.ceil((Date.parse(iso) - Date.now()) / 864e5)) || 0;
 

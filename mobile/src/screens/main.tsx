@@ -3,7 +3,7 @@ import { ArrowUp, ChevronLeft } from "lucide-react-native";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, SectionList, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { api, clock, date, dayOf, pct, SITE, useLoad, weekday } from "../api";
+import { api, clock, date, dayOf, opensAt, pct, SITE, useLoad, weekday } from "../api";
 import { useApp } from "../app-state";
 import { BetButton, DaySlips, PickCard, PriceLine, Where } from "../cards";
 import { Backdrop, Chance } from "../bubbles";
@@ -20,7 +20,7 @@ export function Picks() {
     {!data ? error ? <Fail error={error} retry={reload} /> : <Skeleton /> : <>
       {locked && <Card style={{ padding: 15, gap: 11, alignItems: "flex-start" }}><T>Your access has ended. You still get one free pick every day.</T><Btn small onPress={() => nav.navigate("Plan")}>My plan</Btn></Card>}
       {locked && slips.length > 0 && free.length > 0 && <Lines items={free.slice(0, 1).map((p) => <PickCard key={p.id} p={p} />)} />}
-      {slips.length > 0 ? <DaySlips slips={slips} /> : free.length > 0 ? <Lines items={free.slice(0, 5).map((p) => <PickCard key={p.id} p={p} />)} /> : <Empty title="No picks here yet">They go live once the engine is sure enough.</Empty>}
+      {slips.length > 0 ? <DaySlips slips={slips} /> : free.length > 0 ? <Lines items={free.slice(0, 5).map((p) => <PickCard key={p.id} p={p} />)} /> : <Empty title="No picks here yet">{Date.parse(opensAt(d)) > Date.now() ? `They go live around ${clock(opensAt(d))}.` : "The engine found nothing strong enough."}</Empty>}
       {d >= 0 && <Btn kind="line" onPress={() => nav.navigate("Matches" as never)}>Pick your own from all matches</Btn>}</>}
     <Source />
   </Page>;

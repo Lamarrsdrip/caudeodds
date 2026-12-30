@@ -232,3 +232,31 @@ def test_a_day_of_big_favourites_still_gets_a_safe_slip():
     safe = next(s for s in pk.build_slips(day) if s["key"] == "safe")
     assert len(safe["legs"]) == 4 and 1.5 <= safe["price"] < 1.75 and .45 < safe["p"] < .60
     assert not [s for s in pk.build_slips(day[:3]) if s["key"] == "safe"]  # Three such games are too few to be worth it.
+
+
+def test_a_day_is_chosen_from_all_its_games(tmp_path, monkeypatch):
+    """The late NBA games of one night used to take all 15 places of the next day, because they came up first."""
+    from claudeodds import engine as E
+    monkeypatch.setattr(E, "DATA", tmp_path)
+    e, at = E.Engine(), lambda s: datetime.fromisoformat(s + "+00:00")
+    game = lambda i, k, p: e._card({"id": i, "sport": "basketball", "league": "NBA", "kickoff": at(k).isoformat(), "home": "H" + i, "away": "A" + i}, [pk._mk("H", p, base="ML")], set(), {"reasons": []})
+    cards = [game(f"{n}{i}", k, p) for n, k, p in (("night", "2026-12-31T00:30", .80), ("dawn", "2026-12-31T06:00", .835), ("eve", "2026-12-31T19:00", .83), ("late", "2027-01-01T04:30", .79), ("mid", "2026-12-31T20:00", .72)) for i in range(18)]
+    assert [cards[i]["day"] for i in (0, 18, 36, 54)] == ["2026-12-30", "2026-12-31", "2026-12-31", "2026-12-31"]
+    # Published before this rule: tonight's games, saved under tomorrow's date.
+    e.st.set("slips", {"2026-12-31": [{"id": "2026-12-31:balanced", "key": "balanced", "day": "2026-12-31", "kickoff": at("2026-12-31T00:30").isoformat(), "status": "open", "legs": []}]})
+    picks = lambda: [json.loads(r[0]) for r in e.st.db.execute("SELECT body FROM picks")]
+    slips = lambda: [s for v in e.st.get("slips", {}).values() for s in v]
+    monkeypatch.setattr(E, "now", lambda: at("2026-12-30T16:00"))
+    e._publish(cards, set())
+    assert {p["day"] for p in picks()} == {"2026-12-30"} and len(picks()) == pk.DAILY_LIMIT
+    assert sorted(s["id"] for s in slips()) == ["2026-12-30:safe", "2026-12-31:balanced"]  # That night has its Balanced already.
+    monkeypatch.setattr(E, "now", lambda: at("2026-12-30T17:05"))
+    e._publish(cards, set())
+    new = [p for p in picks() if p["day"] == "2026-12-31"]
+    assert len(new) == pk.DAILY_LIMIT and not [p for p in new if p["id"].startswith("late")]
+    mine = {s["id"]: s for s in slips()}
+    assert set(mine) == {"2026-12-30:safe", "2026-12-31:balanced", "2026-12-31:balanced:2", "2026-12-31:safe"}
+    assert all(s["kickoff"] >= "2026-12-31T11" for i, s in mine.items() if i in ("2026-12-31:balanced:2", "2026-12-31:safe"))
+    e._publish(cards, set())
+    assert len(slips()) == 4 and len(picks()) == 2 * pk.DAILY_LIMIT
+    assert [str(pk.next_open(at(t)))[:16] for t in ("2026-12-30T16:59", "2026-12-30T17:00")] == ["2026-12-30 17:00", "2026-12-31 17:00"]

@@ -62,7 +62,9 @@ const two = (n: number) => String(n).padStart(2, "0"), DAY = ["Sun", "Mon", "Tue
 export const pct = (p: number | null | undefined) => (p == null ? "–" : Math.round(p * 100) + "%");
 export const clock = (iso: string) => { const d = new Date(iso); return `${two(d.getHours())}:${two(d.getMinutes())}`; };
 export const date = (iso: string) => { const d = new Date(iso); return `${DAY[d.getDay()]} ${d.getDate()} ${MON[d.getMonth()]}`; };
-export const weekday = (plus: number) => DAY[new Date(Date.now() + plus * 864e5).getDay()]!;
-/** The server counts days in UTC. */
-export const dayOf = (plus = 0) => new Date(Date.now() + plus * 864e5).toISOString().slice(0, 10);
+/** A day of games runs from 05:00 to 05:00 UTC, the same as on the server. */
+export const dayOf = (plus = 0) => new Date(Date.now() + plus * 864e5 - 5 * 36e5).toISOString().slice(0, 10);
+export const weekday = (plus: number) => DAY[new Date(dayOf(plus) + "T12:00:00Z").getUTCDay()]!;
+/** When a day's picks are published: 12 hours before that day starts. */
+export const opensAt = (plus: number) => new Date(Date.parse(dayOf(plus) + "T05:00:00Z") - 12 * 36e5).toISOString();
 export const money = (n: number, sign = "$") => sign + (n % 1 && sign === "$" ? n.toFixed(2) : Math.round(n).toString()).replace(/\B(?=(\d{3})+$)/g, ",");
