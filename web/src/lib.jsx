@@ -36,7 +36,7 @@ export const clock = (iso) => new Date(iso).toLocaleTimeString([], { hour: "2-di
 export const date = (iso, o = { day: "numeric", month: "short" }) => new Date(iso).toLocaleDateString("en-GB", o);
 export const dayOf = (add = 0) => new Date(Date.now() + add * 864e5).toISOString().slice(0, 10);
 export const ago = (iso) => { if (!iso) return "never"; const m = Math.round((Date.now() - Date.parse(iso)) / 6e4); return m < 1 ? "just now" : m < 60 ? m + " min ago" : m < 1440 ? Math.round(m / 60) + " h ago" : Math.round(m / 1440) + " days ago"; };
-export const daysLeft = (iso) => Math.max(0, Math.ceil((Date.parse(iso) - Date.now()) / 864e5));
+export const daysLeft = (iso) => Math.max(0, Math.ceil((Date.parse(iso) - Date.now()) / 864e5)) || 0;
 
 export function Bar({ p, price }) {
   const need = price > 1 ? 1 / price : null;

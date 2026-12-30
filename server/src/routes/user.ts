@@ -17,7 +17,7 @@ import { getSecret, getSettings } from "../settings.js";
 const email = z.string().trim().toLowerCase().email("Enter a valid email").max(200);
 const password = z.string().min(8, "Use at least 8 characters for the password").max(128);
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
-const me = (u: User) => ({ id: u.id, email: u.email, name: u.name, plan: u.plan, access_until: u.access_until, active: hasAccess(u), ref_code: u.ref_code, notify: { mail_picks: true, mail_week: true, ...u.notify }, bookmaker: u.bookmaker ?? null, sign: sign(u.country ?? ""), stake_limit: u.stake_limit ?? null });
+const me = (u: User) => ({ ...(u.role === "admin" ? { admin: true } : {}), id: u.id, email: u.email, name: u.name, plan: u.plan, access_until: u.access_until, active: hasAccess(u), ref_code: u.ref_code, notify: { mail_picks: true, mail_week: true, ...u.notify }, bookmaker: u.bookmaker ?? null, sign: sign(u.country ?? ""), stake_limit: u.stake_limit ?? null });
 /** What people without access see: that a pick exists, never what it is. */
 const locked = (p: Document) => ({ id: p["id"], locked: true, sport: p["sport"], league_name: p["league_name"], country: p["country"], kickoff: p["kickoff"], day: p["day"], kind: p["kind"], tier: p["tier"], status: "open" });
 /** Only the phone app is handed its session as text. A web page never sees it. */

@@ -9,7 +9,7 @@ import type { Go } from "./nav";
 import { C } from "./theme";
 import type { Bookmaker, Leg, LockedPick, LockedSlip, Option, Pick, Slip, User } from "./types";
 import { Chance } from "./bubbles";
-import { Btn, Crest, Field, Note, Row, Seg, Sheet, Soft, st, Status, T, Tag, useJob } from "./ui";
+import { Btn, Crest, Field, Note, Row, Sheet, Soft, st, Status, T, Tag, useJob } from "./ui";
 
 export const BOOK: Record<Bookmaker, string> = { sportybet: "SportyBet", stake: "Stake" };
 type Placed = { home: string; away: string; label: string; place?: Option["place"] };
@@ -63,10 +63,11 @@ export function PickCard({ p, leg }: { p: Pick | LockedPick | (Leg & { kind?: un
     {track && <TrackSheet item={{ id: p.id, title: `${p.home} v ${p.away}`, label: p.label, p: p.p, price }} onClose={() => setTrack(false)} />}</View>;
 }
 /** The day's picks: one slip, every leg shown like a pick, one button for all of it. */
-export function DaySlip({ slips }: { slips: (Slip | LockedSlip)[] }) {
-  const order = [...slips].sort((a, b) => Number(b.key === "balanced") - Number(a.key === "balanced")), [key, setKey] = useState(order[0]!.key), [track, setTrack] = useState(false), s = order.find((x) => x.key === key) ?? order[0]!, n = s.locked ? s.count : s.legs.length;
+export const DaySlips = ({ slips }: { slips: (Slip | LockedSlip)[] }) => <>{[...slips].sort((a, b) => Number(b.key === "balanced") - Number(a.key === "balanced")).map((s) => <DaySlip key={s.id} s={s} />)}</>;
+function DaySlip({ s }: { s: Slip | LockedSlip }) {
+  const [track, setTrack] = useState(false), n = s.locked ? s.count : s.legs.length;
   const row = { borderTopWidth: 1, borderColor: C.line } as const;
-  return <View style={st.card}><Row between style={{ padding: 15 }}>{order.length > 1 ? <Seg label="Which picks" value={s.key} onChange={setKey} options={order.map((x) => [x.key, x.name] as [string, string])} /> : <T w="b">{s.name}</T>}<Row style={{ gap: 7 }}><Status s={s.status} /><Soft>Odds</Soft><T w="b" size={23} num>{s.price.toFixed(2)}</T></Row></Row>
+  return <View style={st.card}><Row between style={{ padding: 15 }}><T w="b" size={20}>{s.name}</T><Row style={{ gap: 7 }}><Status s={s.status} /><Soft>Odds</Soft><T w="b" size={23} num>{s.price.toFixed(2)}</T></Row></Row>
     {s.locked ? <Row style={{ ...row, padding: 15 }}><Lock size={16} color={C.soft} /><T>{n} picks for members</T></Row> : s.legs.map((l) => <View key={l.id} style={row}><PickCard p={l} leg /></View>)}
     <View style={{ ...row, padding: 15, gap: 12 }}><T size={14}>All {n} must land to win. We give that a <T w="b" size={14}>{pct(s.p)}</T> chance, about 1 time in {Math.max(2, Math.round(1 / s.p))}.</T>
       {!s.locked && s.status === "open" && Date.parse(s.kickoff) > Date.now() && <Row><BetButton slip={s} /><Btn small kind="line" onPress={() => setTrack(true)}>Track</Btn></Row>}</View>

@@ -1,7 +1,7 @@
 import { Taps } from "./bet.jsx";
 import { Activity, Banknote, Bell, Cpu, Home, KeyRound, ListChecks, MessageSquare, Search, Send, Settings2, Users } from "lucide-react";
 import { useEffect, useState } from "react";
-import { Navigate, NavLink, Route, Routes } from "react-router-dom";
+import { Link, Navigate, NavLink, Route, Routes } from "react-router-dom";
 import { Secret } from "./account.jsx";
 import { Status } from "./cards.jsx";
 import { ago, api, Brand, clock, date, Empty, Fail, dayOf, money, pct, Seg, Sheet, Spin, useApp, useJob, useLoad, Source } from "./lib.jsx";
@@ -13,12 +13,12 @@ export default function Admin() {
   useEffect(() => { api("/admin/me").then((r) => setMe(r.admin), () => setMe(null)); }, []);
   if (me === undefined) return <Spin />;
   if (!me) return <Login done={setMe} />;
-  return <div className="adm"><aside><NavLink to="/admin" end className="brand" style={{ padding: "0 8px", background: "none" }}><Brand /></NavLink><nav>{MENU.map(([g, items]) => <div key={g} style={{ display: "contents" }}><h4>{g}</h4>{items.map(([p, t, I]) => <NavLink key={p} to={"/admin" + (p && "/" + p)} end><I size={16} />{t}</NavLink>)}</div>)}</nav></aside>
+  return <div className="adm"><aside><div className="row between wrap"><NavLink to="/admin" end className="brand" style={{ padding: "0 8px", background: "none" }}><Brand /></NavLink><Link className="small toapp" to="/app">Open the app</Link></div><nav>{MENU.map(([g, items]) => <div key={g} style={{ display: "contents" }}><h4>{g}</h4>{items.map(([p, t, I]) => <NavLink key={p} to={"/admin" + (p && "/" + p)} end><I size={16} />{t}</NavLink>)}</div>)}</nav></aside>
     <main><Routes><Route index element={<Overview />} /><Route path="users" element={<UsersPage />} /><Route path="payments" element={<Payments />} /><Route path="picks" element={<PicksAdmin />} /><Route path="engine" element={<Engine />} /><Route path="ai" element={<Ai />} /><Route path="alerts" element={<Alerts />} /><Route path="seo" element={<Seo />} /><Route path="social" element={<Social />} /><Route path="settings" element={<SettingsPage />} /><Route path="activity" element={<ActivityPage />} /><Route path="account" element={<Account me={me} out={() => setMe(null)} />} /><Route path="*" element={<Navigate to="/admin" replace />} /></Routes></main></div>;
 }
 function Login({ done }) {
-  const job = useJob(), [f, setF] = useState({ email: "", password: "" });
-  return <div className="auth stack" style={{ marginTop: 90 }}><h1>Admin sign in</h1><form className="stack" onSubmit={(e) => { e.preventDefault(); job.run(async () => done((await api("/admin/login", f)).admin)); }}><label className="field">Email<input type="email" required autoComplete="username" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></label><label className="field">Password<input type="password" required autoComplete="current-password" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} /></label>{job.error && <div className="note bad" role="alert">{job.error}</div>}<button className="btn" disabled={job.busy}>Sign in</button></form></div>;
+  const { user } = useApp(), job = useJob(), [f, setF] = useState({ email: user?.admin ? user.email : "", password: "" });
+  return <div className="auth stack" style={{ marginTop: 90 }}><h1>Admin sign in</h1>{user?.admin && <p className="soft">Type your password once more. It keeps the admin safe if someone picks up your phone.</p>}<form className="stack" onSubmit={(e) => { e.preventDefault(); job.run(async () => done((await api("/admin/login", f)).admin)); }}><label className="field">Email<input type="email" required autoComplete="username" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></label><label className="field">Password<input type="password" required autoComplete="current-password" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} /></label>{job.error && <div className="note bad" role="alert">{job.error}</div>}<button className="btn" disabled={job.busy}>Sign in</button></form><Link className="small" to="/app">Back to the app</Link></div>;
 }
 const S = ({ v, k }) => <div><div className="v num">{v}</div><div className="k">{k}</div></div>;
 const Head = ({ t, children }) => <div className="row between wrap"><h1>{t}</h1><div className="row wrap" style={{ minWidth: 0, maxWidth: "100%" }}>{children}</div></div>;
@@ -28,7 +28,7 @@ function Overview() {
   const q = useLoad("/admin/overview", 60);
   return <Load q={q}>{(d) => <div className="stack loose"><Head t="Overview"><span className={"tag " + (d.engine.online ? "on" : "off")}>Engine {d.engine.online ? "online" : "last seen " + ago(d.engine.seen)}</span></Head>
     {d.review > 0 && <div className="note row between"><span>{d.review} payment{d.review > 1 ? "s" : ""} waiting for you</span><NavLink className="btn mini" to="/admin/payments">Check</NavLink></div>}
-    <div className="stats"><S v={d.users.paid} k="Paying now" /><S v={d.users.trial} k="On free trial" /><S v={d.users.total} k={`Users, ${d.users.new_week} new this week`} /><S v={money(d.income.NGN?.sum ?? 0)} k="NGN, last 30 days" /><S v={money(d.income.USD?.sum ?? 0, "USD")} k="USD, last 30 days" /></div>
+    <div className="stats"><S v={d.users.paid} k="Paying now" /><S v={d.users.trial} k="On free trial" /><S v={d.users.total} k={`Users, ${d.users.new_week} new this week`} /><S v={money(d.income.NGN?.sum ?? 0, "NGN")} k="NGN, last 30 days" /><S v={money(d.income.USD?.sum ?? 0, "USD")} k="USD, last 30 days" /></div>
     <section className="stack"><h2>Predictions, last 30 days</h2><div className="stats"><S v={d.today} k="Daily picks for today" /><S v={pct(d.record.daily.hit)} k={`${d.record.daily.won} of ${d.record.daily.n} landed`} /><S v={pct(d.record.daily.claimed)} k="Chance we gave" /><S v={d.record.value.n ? pct(d.record.value.hit) : "–"} k={`Value picks, ${d.record.value.units} stakes profit`} /><S v={d.asked} k="Questions asked this week" /></div></section></div>}</Load>;
 }
 const names = new Intl.DisplayNames(["en"], { type: "region" }), land = (c) => { try { return c ? names.of(c) : "–"; } catch { return c; } };

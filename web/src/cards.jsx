@@ -5,7 +5,7 @@ import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { Chance, Duo, ScoreMap } from "./art.jsx";
 import { burst } from "./pop.js";
-import { api, clock, pct, Seg, Sheet, useApp, useJob } from "./lib.jsx";
+import { api, clock, pct, Sheet, useApp, useJob } from "./lib.jsx";
 
 export const Status = ({ s, live }) => s === "won" ? <span className="tag won">Won</span> : s === "lost" ? <span className="tag lost">Lost</span> : s === "void" ? <span className="tag">Void</span>
   : live?.state === "live" ? <span className="tag on">{live.hs}–{live.as} · {live.clock}</span> : null;
@@ -30,11 +30,12 @@ export function PickCard({ p, leg }) {
   </article>;
 }
 
-/** The day's picks: one slip, every leg shown like a pick, one button for all of it. */
-export function DaySlip({ slips }) {
-  const order = [...slips].sort((a, b) => (a.key === "balanced" ? -1 : b.key === "balanced" ? 1 : 0)), [key, setKey] = useState(order[0].key), [bet, setBet] = useState(false), s = order.find((x) => x.key === key) ?? order[0], n = s.locked ? s.count : s.legs.length;
+/** The day's picks: Balanced first, Safe right under it. Every leg is shown like a pick, with one button for all of it. */
+export const DaySlips = ({ slips }) => [...slips].sort((a, b) => (a.key === "balanced" ? -1 : b.key === "balanced" ? 1 : 0)).map((s) => <DaySlip key={s.id} s={s} />);
+function DaySlip({ s }) {
+  const [bet, setBet] = useState(false), n = s.locked ? s.count : s.legs.length;
   const before = s.status === "open" && Date.parse(s.kickoff) > Date.now();
-  return <section className="card list"><div className="row between pad">{order.length > 1 ? <Seg label="Which picks" value={s.key} onChange={setKey} options={order.map((x) => [x.key, x.name])} /> : <b>{s.name}</b>}<span className="row" style={{ gap: 7 }}><Status s={s.status} /><span className="small soft">Odds</span><b className="num" style={{ fontSize: 23 }}>{s.price.toFixed(2)}</b></span></div>
+  return <section className="card list"><div className="row between pad"><h2>{s.name}</h2><span className="row" style={{ gap: 7 }}><Status s={s.status} /><span className="small soft">Odds</span><b className="num" style={{ fontSize: 23 }}>{s.price.toFixed(2)}</b></span></div>
     {s.locked ? <div className="lockrow"><Lock size={16} className="soft" aria-hidden="true" /><span className="grow">{n} picks for members</span></div> : s.legs.map((l) => <PickCard key={l.id} p={l} leg />)}
     <div className="pad stack"><p className="small">All {n} must land to win. We give that a <b>{pct(s.p)}</b> chance, about 1 time in {Math.max(2, Math.round(1 / s.p))}.</p>
       {before && !s.locked && <><div className="row"><BetButton big slip={s} /></div><div className="row half"><AddAll picks={s.legs.map((l) => ({ ...l, id: l.match_id }))} /><button className="btn line" onClick={() => setBet(true)}>Track</button></div></>}</div>

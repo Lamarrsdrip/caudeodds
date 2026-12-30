@@ -43,6 +43,10 @@ describe("accounts and trial", () => {
     expect((await go("GET", "/api/admin/overview", undefined, { cookie: user })).code).toBe(401);
     const r = await go("POST", "/api/admin/login", { email: "boss@example.com", password: "admin-pass-123" });
     expect(r.code).toBe(200); admin = r.cookie;
+    const app = await go("POST", "/api/auth/login", { email: "boss@example.com", password: "admin-pass-123" });
+    expect(app.body.user).toMatchObject({ admin: true, active: true, access_until: null });
+    expect((await go("GET", "/api/admin/overview", undefined, { cookie: app.cookie })).code).toBe(401); // The app sign-in never opens the admin.
+    expect("admin" in (await go("GET", "/api/me", undefined, { cookie: user })).body.user).toBe(false);
     expect((await go("GET", "/api/admin/overview", undefined, { cookie: admin })).body.users.total).toBe(3);
   });
 });

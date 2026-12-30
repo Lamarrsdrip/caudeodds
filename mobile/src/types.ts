@@ -1,4 +1,4 @@
-export interface User { id: string; email: string; name: string; plan: string; access_until: string | null; active: boolean; ref_code: string; notify: Record<"picks" | "results" | "mail_picks" | "mail_week", boolean>; bookmaker: Bookmaker | null; stake_limit: number | null; sign: string }
+export interface User { admin?: boolean; id: string; email: string; name: string; plan: string; access_until: string | null; active: boolean; ref_code: string; notify: Record<"picks" | "results" | "mail_picks" | "mail_week", boolean>; bookmaker: Bookmaker | null; stake_limit: number | null; sign: string }
 export type Bookmaker = "sportybet" | "stake";
 export type PickStatus = "open" | "won" | "lost" | "void";
 export interface Option { market: string; label: string; p: number; fair: number; min_odds: number; price: number; price_known: boolean; best_price?: number; place?: { where: string; tap: string; means?: string; find?: string[] } | null }

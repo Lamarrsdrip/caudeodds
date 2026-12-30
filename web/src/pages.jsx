@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { Chance, Crest, ScoreMap, Stage } from "./art.jsx";
 import { BetButton } from "./bet.jsx";
-import { DaySlip, PickCard, Price, Status, Where } from "./cards.jsx";
+import { DaySlips, PickCard, Price, Status, Where } from "./cards.jsx";
 import { AddPick } from "./myslip.jsx";
 import { api, Bar, clock, date, Empty, Fail, dayOf, pct, Seg, Spin, stakes, useApp, useJob, useLoad } from "./lib.jsx";
 
@@ -18,7 +18,7 @@ export function Picks() {
     {error && !data ? <Fail error={error} retry={reload} /> : !data ? <Spin /> : <>
       {locked && <div className="note row between wrap"><span>{user ? "Your access has ended. Choose a plan to open every pick." : "One pick a day is free. Start your free trial to open the rest."}</span><Link className="btn mini" to={user ? "/app/plan" : "/join"}>{user ? "See plans" : "Start free"}</Link></div>}
       {free.length > 0 && slips.length > 0 && <div className="card list">{free.slice(0, 1).map((p) => <PickCard key={p.id} p={p} />)}</div>}
-      {slips.length > 0 ? <DaySlip key={data.day} slips={slips} /> : top.length > 0 ? <div className="card list">{top.map((p) => <PickCard key={p.id} p={p} />)}</div> : <Empty title="No picks here yet">Picks go live up to 30 hours before kick-off, once the engine is sure enough.</Empty>}
+      {slips.length > 0 ? <DaySlips slips={slips} /> : top.length > 0 ? <div className="card list">{top.map((p) => <PickCard key={p.id} p={p} />)}</div> : <Empty title="No picks here yet">Picks go live up to 30 hours before kick-off, once the engine is sure enough.</Empty>}
       {d >= 0 && <Link className="btn line" to={"/app/matches?day=" + d}>Pick your own from all matches</Link>}</>}
   </div>;
 }

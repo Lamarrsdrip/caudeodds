@@ -100,9 +100,12 @@ def settle(market: str, home: float, away: float) -> str:
     return "void" if d == 0 else "won" if d > 0 else "lost"
 
 
-# key, name, target odds, most legs, chance band for each leg
+# key, name, target odds, lowest odds, most legs, chance band for each leg
 # A 10x "bold" slip was tested too: it lost almost half the stake, so it is left out.
-SLIPS = (("safe", "Safe", 1.9, 4, .62, .90), ("balanced", "Balanced", 4.0, 5, .55, .76))
+# Safe goes down to 1.50 because on a day of big favourites four legs only reach about 1.6. It used to be thrown away
+# then, so people saw no Safe slip. On past seasons the lower limit gave 849 slips instead of 776
+# and landed 44.6% instead of 43.8%. Adding a fifth and sixth leg to reach the old limit landed less often.
+SLIPS = (("safe", "Safe", 1.9, 1.5, 4, .62, .90), ("balanced", "Balanced", 4.0, 3.68, 5, .55, .76))
 
 
 def slip_leg(options: list[dict], lo: float, hi: float, muted: set[str] = frozenset()) -> dict | None:
@@ -121,7 +124,7 @@ def _rank(o: dict) -> float:
 def build_slips(matches: list[dict], muted: set[str] = frozenset()) -> list[dict]:
     """matches: [{id, options}] for one day. One leg per match, strongest first."""
     out = []
-    for key, name, target, most, lo, hi in SLIPS:
+    for key, name, target, least, most, lo, hi in SLIPS:
         pool = [(m["id"], leg) for m in matches if (leg := slip_leg(m["options"], lo, hi, muted))]
         pool.sort(key=lambda x: -_rank(x[1]))
         legs, price, p = [], 1.0, 1.0
@@ -131,7 +134,7 @@ def build_slips(matches: list[dict], muted: set[str] = frozenset()) -> list[dict
             legs.append({"id": mid, **leg})
             price *= leg["price"]
             p *= leg["p"]
-        if len(legs) >= 2 and price >= target * .92:
+        if len(legs) >= 2 and price >= least:
             # Long slips landed a little less often than the maths says, so be modest.
             p *= .97 ** max(0, len(legs) - 2)
             out.append({"key": key, "name": name, "legs": legs, "price": round(price, 2), "p": round(p, 4)})
