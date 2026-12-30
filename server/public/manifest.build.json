@@ -20,7 +20,7 @@
     ]
   },
   "index.html": {
-    "file": "assets/main-CGwOjtHc.js",
+    "file": "assets/main-DFcODd4Y.js",
     "name": "main",
     "src": "index.html",
     "isEntry": true,
@@ -61,7 +61,7 @@
     "src": "node_modules/@fontsource-variable/gabarito/files/gabarito-latin-wght-normal.woff2"
   },
   "node_modules/qrcode-generator/qrcode.js": {
-    "file": "assets/qrcode-DJ2hVT4C.js",
+    "file": "assets/qrcode-DFYTEPt_.js",
     "name": "qrcode",
     "src": "node_modules/qrcode-generator/qrcode.js",
     "isDynamicEntry": true,
@@ -70,7 +70,7 @@
     ]
   },
   "src/admin.jsx": {
-    "file": "assets/admin-MCPeubZo.js",
+    "file": "assets/admin-DLWcMpA-.js",
     "name": "admin",
     "src": "src/admin.jsx",
     "isDynamicEntry": true,
