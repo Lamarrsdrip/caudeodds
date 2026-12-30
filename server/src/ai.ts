@@ -76,5 +76,5 @@ export function builtIn(q: string, b: Awaited<ReturnType<typeof board>>, found: 
   if (/record|accura|win rate|how good|results/.test(t)) return r.daily.n ? `${r.daily.won} of ${r.daily.n} settled daily picks landed (${pct(r.daily.hit!)}). The engine expected ${pct(r.daily.claimed!)}.` : "No live results yet. The Record page shows how the engine did when tested on past seasons.";
   if (/value|price|edge/.test(t)) return b.value.length ? "Prices that look too high right now:\n" + b.value.slice(0, 5).map(say).join("\n") : "No bookmaker price looks clearly too high right now.";
   if (b.daily.length) return "The strongest picks right now:\n" + b.daily.filter((p) => !/basket|nba/.test(t) || p["sport"] === "basketball").slice(0, 5).map(say).join("\n") + "\n\nAsk me about any team playing in the next few days.";
-  return "No picks are published yet. They go live up to 30 hours before kick-off. You can still ask me about any team playing soon.";
+  return "No picks are published yet. Each day's picks go live the day before, around 17:00 UTC. You can still ask me about any team playing soon.";
 }

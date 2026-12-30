@@ -63,7 +63,7 @@ export function PickCard({ p, leg }: { p: Pick | LockedPick | (Leg & { kind?: un
     {track && <TrackSheet item={{ id: p.id, title: `${p.home} v ${p.away}`, label: p.label, p: p.p, price }} onClose={() => setTrack(false)} />}</View>;
 }
 /** The day's picks: one slip, every leg shown like a pick, one button for all of it. */
-export const DaySlips = ({ slips }: { slips: (Slip | LockedSlip)[] }) => <>{[...slips].sort((a, b) => Number(b.key === "balanced") - Number(a.key === "balanced")).map((s) => <DaySlip key={s.id} s={s} />)}</>;
+export const DaySlips = ({ slips }: { slips: (Slip | LockedSlip)[] }) => <>{[...slips].sort((a, b) => Number(b.key === "balanced") - Number(a.key === "balanced") || Number(b.status === "open") - Number(a.status === "open")).map((s) => <DaySlip key={s.id} s={s} />)}</>;
 function DaySlip({ s }: { s: Slip | LockedSlip }) {
   const [track, setTrack] = useState(false), n = s.locked ? s.count : s.legs.length;
   const row = { borderTopWidth: 1, borderColor: C.line } as const;

@@ -20,6 +20,7 @@ After changing anything in `web/`, run `npm run web` and commit `server/public`,
 
 - Keeps a live rating of every team (strength, attack, defence, shots, form, rest) and updates it after each game.
 - Predicts goals or points for both sides, turns that into a chance for every market, and blends in the bookmaker price when there is one.
+- A day of games runs from 05:00 to 05:00 UTC, so a late NBA night belongs to the evening it started in (`DAY_START` in `picks.py`, `dayOf` in `db.ts`, `lib.jsx` and `api.ts`). Its picks are chosen once, from all of its games, at 17:00 UTC the day before. Slips use games from 11:00 UTC on.
 - Publishes up to 15 daily picks, separate value picks, and a Safe and a Balanced slip. Published picks are locked; the server refuses late or changed ones.
 - Learns again every week. A new brain is used only if it passes a test on recent games. A market that keeps landing less than promised is benched by itself.
 

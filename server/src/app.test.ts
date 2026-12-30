@@ -65,6 +65,25 @@ describe("engine record cannot be faked", () => {
     await sync({ picks: [mk("m1", 3, { status: "won" })] });
     expect((await D.picks.findOne({ id: "m1:daily" }))!["status"]).toBe("open");
   });
+  it("keeps a late night with the evening it started in", async () => {
+    expect([D.dayOf(Date.parse("2026-12-31T04:59:00Z")), D.dayOf(Date.parse("2026-12-31T05:00:00Z"))]).toEqual(["2026-12-30", "2026-12-31"]);
+    // Saved before the rule, and sent by an engine that still counts from midnight: both land under the right day, unchanged otherwise.
+    const next = D.dayOf(Date.now() + 2 * 864e5), night = new Date(Date.parse(next + "T00:30:00Z") + 864e5).toISOString(), date = night.slice(0, 10), old = { ...mk("old", 1), kickoff: night, day: date, status: "open" };
+    await D.picks.insertOne({ ...old }); await D.setKv("day_start", 0);
+    await sync({ picks: [mk("night", 1, { kickoff: night, day: date })], slips: [{ id: date + ":safe", key: "safe", name: "Safe", day: date, kickoff: night, price: 2, p: .5, status: "open", legs: [1, 2].map((i) => ({ id: "n" + i, status: "open", kickoff: night, market: "1", home: "A", away: "B", label: "A to win", p: .7, price: 1.4 })) }] });
+    const { _id, ...now } = (await D.picks.findOne({ id: "old:daily" }))!;
+    expect(now).toEqual({ ...old, day: next }); expect((await D.picks.findOne({ id: "night:daily" }))!["day"]).toBe(next); expect((await D.slips.findOne({ id: date + ":safe" }))!["day"]).toBe(next);
+    await D.picks.deleteMany({ id: { $in: ["old:daily", "night:daily"] } }); await D.slips.deleteMany({ id: date + ":safe" });
+  });
+  it("shows how every game of a lost slip ended, and keeps it lost", async () => {
+    const leg = (i: number, status: string) => ({ id: "s" + i, status, score: status === "open" ? null : [1, 0], kickoff: future(-2), market: "1", home: "A", away: "B", label: "A to win", p: .7, price: 1.4 });
+    const slip = (status: string, a: string, b: string) => ({ id: "x:balanced", key: "balanced", name: "Balanced", day: D.dayOf(), kickoff: future(-2), price: 2, p: .5, status, legs: [leg(1, a), leg(2, b)] }), read = async () => { const s = (await D.slips.findOne({ id: "x:balanced" }))!; return [s["status"], ...s["legs"].map((l: any) => l.status)]; };
+    await D.slips.insertOne(slip("open", "open", "open"));
+    expect((await sync({ slips: [slip("lost", "lost", "open")] })).body.settled).toBe(1); expect(await read()).toEqual(["lost", "lost", "open"]);
+    expect((await sync({ slips: [slip("lost", "lost", "won")] })).body.settled).toBe(0); expect(await read()).toEqual(["lost", "lost", "won"]);
+    await sync({ slips: [slip("won", "won", "won")] }); expect(await read()).toEqual(["lost", "lost", "won"]);
+    await D.slips.deleteMany({ id: "x:balanced" });
+  });
   it("settles after kick-off, once", async () => {
     await D.picks.updateOne({ id: "m1:daily" }, { $set: { kickoff: future(-2) } });
     expect((await sync({ picks: [mk("m1", -2, { status: "won", score: [2, 0] })] })).body.settled).toBe(1);
@@ -168,7 +187,7 @@ describe("public pages for search and AI", () => {
   let url = "";
   it("gives every game its own page without leaking the pick", async () => {
     expect((await go("POST", "/api/engine/matches", { matches: [game("E0-1", "Chelsea", "Burnley", 26), game("E0-2", "Nott'm Forest", "Brighton & Hove", 27)] }, { authorization: "Bearer " + worker })).body.saved).toBe(2);
-    url = "/predictions/england-premier-league/chelsea-vs-burnley-" + D.dayOf(Date.parse(future(26)));
+    url = "/predictions/england-premier-league/chelsea-vs-burnley-" + future(26).slice(0, 10);
     const r = await page(url);
     expect(r.code).toBe(200);
     expect(r.text).toContain("<h1>"); expect(r.text).toContain("61%"); expect(r.text).toContain('"SportsEvent"');
@@ -178,7 +197,7 @@ describe("public pages for search and AI", () => {
   });
   it("hides the chances when the owner turns the preview off", async () => {
     await go("PUT", "/api/admin/settings", { public_chances: false }, { cookie: admin });
-    const other = await page("/predictions/england-premier-league/nottm-forest-vs-brighton-and-hove-" + D.dayOf(Date.parse(future(27))));
+    const other = await page("/predictions/england-premier-league/nottm-forest-vs-brighton-and-hove-" + future(27).slice(0, 10));
     expect(other.code).toBe(200); expect(other.text).not.toContain("61%");
     const api = (await go("GET", "/api/public/today?day=" + D.dayOf(Date.parse(future(27))))).body;
     expect(JSON.stringify(api)).not.toContain("0.61"); expect(JSON.stringify(api)).not.toContain("SECRET-REASON");

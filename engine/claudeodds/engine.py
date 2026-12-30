@@ -320,7 +320,7 @@ class Engine:
         named = lambda o: {**o, "label": pk.label(o["market"], f["home"], f["away"])} if o else None
         k = datetime.fromisoformat(f["kickoff"])
         return {"id": f["id"], "sport": f["sport"], "league": f["league"], "league_name": info[0], "country": info[1], "rank": rank, "kickoff": f["kickoff"],
-                "day": str(k.astimezone(timezone.utc).date()), "home": f["home"], "away": f["away"], "logo_h": f.get("logo_h"), "logo_a": f.get("logo_a"),
+                "day": pk.game_day(k), "home": f["home"], "away": f["away"], "logo_h": f.get("logo_h"), "logo_a": f.get("logo_a"),
                 "options": [named(o) for o in options], "pick": named(pk.best_pick(options, muted)), "value": named(pk.value_pick(options)), **extra}
 
     def _publish(self, cards, muted):
@@ -330,9 +330,10 @@ class Engine:
         for b in known.values():
             b = json.loads(b)
             if b["kind"] == "daily":
-                per_day[b["day"]] = per_day.get(b["day"], 0) + 1
-        soon = now() + timedelta(hours=30)
-        ready = [c for c in cards if now() + timedelta(minutes=5) < datetime.fromisoformat(c["kickoff"]) <= soon]
+                d = pk.game_day(datetime.fromisoformat(b["kickoff"]))
+                per_day[d] = per_day.get(d, 0) + 1
+        # The whole day opens at once. Opening game by game filled every place with whatever kicked off first.
+        ready = [c for c in cards if now() + timedelta(minutes=5) < datetime.fromisoformat(c["kickoff"]) and now() >= pk.at_hour(c["day"], pk.DAY_START - pk.OPENS)]
         def lock(c, o, kind):
             pid = f"{c['id']}:{kind}"
             if pid in known:
@@ -350,16 +351,21 @@ class Engine:
             if c["value"] and pk.family(c["value"]["market"]) not in muted:
                 lock(c, c["value"], "value")
         slips = self.st.get("slips", {})
+        old = [s for v in slips.values() for s in v]
+        taken = {s["id"] for s in old}
         for day in sorted({c["day"] for c in ready}):
             today = [c for c in ready if c["day"] == day]
-            made = {s["key"] for s in slips.get(day, [])}
+            late = [c for c in today if datetime.fromisoformat(c["kickoff"]) >= pk.at_hour(day, pk.SLIP_FROM)]
+            today = late if len(late) >= 4 else today
+            made = {s["key"] for s in old if pk.game_day(datetime.fromisoformat(s["kickoff"])) == day}
             for s in pk.build_slips([{"id": c["id"], "options": c["options"]} for c in today], muted):
                 if s["key"] in made or len(today) < 4:
                     continue
                 by = {c["id"]: c for c in today}
                 s["legs"] = [{**{k: by[g["id"]][k] for k in ("sport", "league_name", "kickoff", "home", "away", "logo_h", "logo_a")},
                               **{k: g[k] for k in ("id", "market", "label", "p", "price", "price_known", "min_odds")}, "status": "open"} for g in s["legs"]]
-                slips.setdefault(day, []).append({**s, "id": f"{day}:{s['key']}", "day": day, "status": "open", "published_at": now().isoformat(), "kickoff": min(g["kickoff"] for g in s["legs"])})
+                sid = f"{day}:{s['key']}"
+                slips.setdefault(day, []).append({**s, "id": sid + ":2" if sid in taken else sid, "day": day, "status": "open", "published_at": now().isoformat(), "kickoff": min(g["kickoff"] for g in s["legs"])})
         self.st.set("slips", dict(sorted(slips.items())[-21:]))
 
     # ---------------------------------------------------------------- settling
@@ -397,7 +403,7 @@ class Engine:
             self.st.db.execute("UPDATE picks SET status=?,body=? WHERE id=?", (b["status"], json.dumps(b), pid))
             n += 1
         slips = self.st.get("slips", {})
-        for s in (s for day in slips.values() for s in day if s["status"] == "open"):
+        for s in (s for day in slips.values() for s in day if any(g["status"] == "open" for g in s["legs"])):  # a lost slip still shows how its other games ended
             for g in s["legs"]:
                 if g["status"] == "open" and g["kickoff"] < now().isoformat():
                     score, state = self._final(g["id"], g["kickoff"])
@@ -503,7 +509,8 @@ class Engine:
                 next_full = 0
             if t >= next_full:
                 ok = self.guard("full cycle", self.cycle)
-                next_full, next_live = time.time() + (3600 if ok else 600), time.time() + 90
+                # Every hour, and right when the next day opens, so its picks are not up to an hour late.
+                next_full, next_live = min(time.time() + (3600 if ok else 600), pk.next_open(now()).timestamp() + 15), time.time() + 90
             elif t >= next_live:
                 live = self.live_leagues()
                 if live:

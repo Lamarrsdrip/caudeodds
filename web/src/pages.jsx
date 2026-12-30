@@ -5,7 +5,7 @@ import { Chance, Crest, ScoreMap, Stage } from "./art.jsx";
 import { BetButton } from "./bet.jsx";
 import { DaySlips, PickCard, Price, Status, Where } from "./cards.jsx";
 import { AddPick } from "./myslip.jsx";
-import { api, Bar, clock, date, Empty, Fail, dayOf, pct, Seg, Spin, stakes, useApp, useJob, useLoad } from "./lib.jsx";
+import { api, Bar, clock, date, Empty, Fail, dayOf, pct, Seg, Spin, stakes, opensAt, useApp, useJob, useLoad, weekday } from "./lib.jsx";
 
 const DAYS = [[-1, "Yesterday"], [0, "Today"], [1, "Tomorrow"]];
 const SPORTS = [["football", "Football"], ["basketball", "Basketball"]];
@@ -18,7 +18,7 @@ export function Picks() {
     {error && !data ? <Fail error={error} retry={reload} /> : !data ? <Spin /> : <>
       {locked && <div className="note row between wrap"><span>{user ? "Your access has ended. Choose a plan to open every pick." : "One pick a day is free. Start your free trial to open the rest."}</span><Link className="btn mini" to={user ? "/app/plan" : "/join"}>{user ? "See plans" : "Start free"}</Link></div>}
       {free.length > 0 && slips.length > 0 && <div className="card list">{free.slice(0, 1).map((p) => <PickCard key={p.id} p={p} />)}</div>}
-      {slips.length > 0 ? <DaySlips slips={slips} /> : top.length > 0 ? <div className="card list">{top.map((p) => <PickCard key={p.id} p={p} />)}</div> : <Empty title="No picks here yet">Picks go live up to 30 hours before kick-off, once the engine is sure enough.</Empty>}
+      {slips.length > 0 ? <DaySlips slips={slips} /> : top.length > 0 ? <div className="card list">{top.map((p) => <PickCard key={p.id} p={p} />)}</div> : <Empty title="No picks here yet">{Date.parse(opensAt(d)) > Date.now() ? `They go live around ${clock(opensAt(d))}.` : "The engine found nothing strong enough."}</Empty>}
       {d >= 0 && <Link className="btn line" to={"/app/matches?day=" + d}>Pick your own from all matches</Link>}</>}
   </div>;
 }
@@ -32,7 +32,7 @@ export function Matches() {
     for (const m of data?.matches ?? []) if (!t || `${m.home} ${m.away} ${m.league_name} ${m.country}`.toLowerCase().includes(t)) { const k = m.country + ", " + m.league_name; g.set(k, [...(g.get(k) ?? []), m]); }
     return [...g];
   }, [data, q]);
-  return <div className="stack" style={{ maxWidth: 1028, margin: "auto" }}><Stage title="Matches"><Seg label="Sport" value={sport} onChange={setSport} options={SPORTS} /><Seg label="Day" value={d} onChange={setD} options={[[0, "Today"], [1, "Tomorrow"], [2, date(Date.now() + 2 * 864e5, { weekday: "short" })], [3, date(Date.now() + 3 * 864e5, { weekday: "short" })]]} /></Stage>
+  return <div className="stack" style={{ maxWidth: 1028, margin: "auto" }}><Stage title="Matches"><Seg label="Sport" value={sport} onChange={setSport} options={SPORTS} /><Seg label="Day" value={d} onChange={setD} options={[[0, "Today"], [1, "Tomorrow"], [2, weekday(2)], [3, weekday(3)]]} /></Stage>
     <div className="stack" style={{ width: "100%", maxWidth: 776, margin: "0 auto" }}><input className="input" type="search" placeholder="Find a team or league" aria-label="Find a team or league" value={q} onChange={(e) => setQ(e.target.value)} />
     {error && !data ? <Fail error={error} retry={reload} /> : !data ? <Spin /> : !groups.length ? <Empty title={q ? "No match found" : "No games listed"}>{q ? "Try a shorter name." : "Try another day."}</Empty>
       : groups.map(([name, list]) => <section key={name} className="stack tight"><h2 className="small soft" style={{ marginTop: 8 }}>{name}</h2><div className="card list">{list.map((m) => <MatchRow key={m.id} m={m} />)}</div></section>)}</div>

@@ -64,7 +64,7 @@ export async function makeMails(now = new Date()): Promise<void> {
   if (!(await emailReady())) return;
   const s = await getSettings(), iso = now.toISOString(), plus = (h: number) => new Date(now.getTime() + h * 3600_000).toISOString(), day = dayOf(now.getTime()), hour = now.getUTCHours();
   if (s.mail.ending) {
-    await each({ access_until: { $gt: iso, $lte: plus(24) } }, (u) => queueMail(`ending:${u.id}:${u.access_until!.slice(0, 10)}`, { kind: "account", to: u.email, subject: u.plan === "trial" ? "Your free days end tomorrow" : "Your plan ends tomorrow", lines: [`Hi ${u.name}, your access ends on ${dayOf(Date.parse(u.access_until!))}.`, "Add days now and they start after the ones you have left. Nothing renews by itself."], button: { text: "Add days", url: APP + "/plan" } }));
+    await each({ access_until: { $gt: iso, $lte: plus(24) } }, (u) => queueMail(`ending:${u.id}:${u.access_until!.slice(0, 10)}`, { kind: "account", to: u.email, subject: u.plan === "trial" ? "Your free days end tomorrow" : "Your plan ends tomorrow", lines: [`Hi ${u.name}, your access ends on ${u.access_until!.slice(0, 10)}.`, "Add days now and they start after the ones you have left. Nothing renews by itself."], button: { text: "Add days", url: APP + "/plan" } }));
     await each({ access_until: { $gt: plus(-24), $lte: iso } }, (u) => queueMail(`ended:${u.id}:${u.access_until!.slice(0, 10)}`, { kind: "account", to: u.email, subject: "Your access has ended", lines: [`Hi ${u.name}, your days are used up. You still get one free pick every day, and your bets and record stay saved.`], button: { text: "See plans", url: APP + "/plan" } }));
   }
   if (s.mail.picks && hour >= 8 && hour < 18 && (await getKv("mail_picks_day", "")) !== day) {

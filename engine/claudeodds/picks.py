@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import math
+from datetime import datetime, timedelta, timezone
 
 from .basketball import p_cover, p_over
 
@@ -13,6 +14,24 @@ PRICE_COL = {"1": ("o1", "m1"), "X": ("ox", "mx"), "2": ("o2", "m2"), "O25": ("o
 MARGIN = 1.06          # what bookmakers usually keep, for prices we can only estimate
 BANKER, STRONG = .78, .68
 DAILY_LIMIT = 15
+# A day of games runs from 05:00 to 05:00 UTC, so a late NBA night belongs to the evening it started in, not to the
+# next morning. The server and the apps use the same hour (dayOf). A day's picks are chosen once, from all of its games,
+# 12 hours before it starts. Slips use games from 11:00 UTC on, so people have the morning to place them.
+DAY_START, OPENS, SLIP_FROM = 5, 12, 11
+
+
+def game_day(kickoff: datetime) -> str:
+    return str((kickoff.astimezone(timezone.utc) - timedelta(hours=DAY_START)).date())
+
+
+def at_hour(day: str, hour: int) -> datetime:
+    return datetime.fromisoformat(day).replace(tzinfo=timezone.utc) + timedelta(hours=hour)
+
+
+def next_open(t: datetime) -> datetime:
+    """The next moment a new day of picks can be published."""
+    opens = at_hour(str(t.astimezone(timezone.utc).date()), 24 + DAY_START - OPENS)
+    return opens if opens > t else opens + timedelta(days=1)
 
 
 def tier(p: float) -> str:

@@ -31,7 +31,7 @@ export function PickCard({ p, leg }) {
 }
 
 /** The day's picks: Balanced first, Safe right under it. Every leg is shown like a pick, with one button for all of it. */
-export const DaySlips = ({ slips }) => [...slips].sort((a, b) => (a.key === "balanced" ? -1 : b.key === "balanced" ? 1 : 0)).map((s) => <DaySlip key={s.id} s={s} />);
+export const DaySlips = ({ slips }) => [...slips].sort((a, b) => (a.key !== "balanced") - (b.key !== "balanced") || (a.status !== "open") - (b.status !== "open")).map((s) => <DaySlip key={s.id} s={s} />);
 function DaySlip({ s }) {
   const [bet, setBet] = useState(false), n = s.locked ? s.count : s.legs.length;
   const before = s.status === "open" && Date.parse(s.kickoff) > Date.now();
