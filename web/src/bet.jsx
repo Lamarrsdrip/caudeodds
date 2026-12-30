@@ -1,3 +1,4 @@
+import { Copy } from "lucide-react";
 import { useState } from "react";
 import { burst } from "./pop.js";
 import { api, Sheet, useApp } from "./lib.jsx";
@@ -22,6 +23,13 @@ export function Taps({ legs, sporty, admin }) {
   return <ol className="taps">{legs.map((l) => { const f = sporty && site && l.place?.find, on = seen.includes(l.id); return <li key={l.id} className={on ? "on" : ""}><div className="row between"><div className="grow"><div>{l.home} v {l.away}{l.when ? `, ${l.when}` : ""}</div>{l.place && <div className="soft">{l.place.where}</div>}<b>{l.place?.tap ?? l.label}</b></div>{f && <Go l={l} q={f[0]} className={"btn mini" + (on ? " line" : "")} aria-label={`Find ${l.home} v ${l.away} on SportyBet`}>{on ? "Again" : "Find"}</Go>}</div>{f && on && f[1] !== f[0] && <div className="small soft">Not there? <Go l={l} q={f[1]} className="link">Search {f[1]}</Go></div>}</li>; })}</ol>;
 }
 
+/** The booking code itself, right under the slip's name: tap it to copy, or open the whole slip. Nothing shows until there is one. */
+export function SlipCode({ slip }) {
+  const { user, config, toast } = useApp();
+  if (!slip.code || !config?.links?.sportybet || user?.bookmaker === "stake") return null;
+  const copy = async () => { try { await navigator.clipboard.writeText(slip.code); toast("Code copied"); } catch { toast("The code is " + slip.code); } };
+  return <div className="row between"><button type="button" className="code" onClick={copy} aria-label={`Copy SportyBet code ${slip.code}`}><span className="soft">SportyBet code</span><b className="num">{slip.code}</b><Copy size={15} aria-hidden="true" /></button><a className="btn mini" href={target("sportybet", slip, {}).url} target="_blank" rel="noopener noreferrer">Open</a></div>;
+}
 /** With a booking code the whole slip opens ready. Without one, a short list says what to tap. */
 export function BetButton({ slip, legs, big }) {
   const { user, setUser, config } = useApp(), [ask, setAsk] = useState(false), [how, setHow] = useState(null), mine = user?.bookmaker, all = slip?.legs ?? legs;

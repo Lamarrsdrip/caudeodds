@@ -343,6 +343,9 @@ describe("picks in the bookmaker's words", () => {
     await D.users.updateOne({ email: "a.b@gmail.com" }, { $set: { access_until: future(48) } }); const s = (await go("GET", "/api/today?day=" + day, undefined, { cookie: user })).body.slips[0];
     expect(s.legs[0]).toMatchObject({ match_id: "g1", place: { where: "Handicap (incl. overtime)", tap: "Home +2.5" } }); expect((await go("GET", "/api/today?day=" + day)).body.slips[0]).toMatchObject({ locked: true, count: 2 });
     expect((await go("GET", "/api/admin/picks?day=" + day, undefined, { cookie: admin })).body.slips[0].legs[1].place.tap).toBe("Away");
+    // The owner's code reaches members at once, survives the next sync, and stays hidden from everybody else.
+    expect((await go("POST", `/api/admin/slips/${encodeURIComponent(slip.id)}/code`, { code: "8pgdm0" }, { cookie: admin })).body.code).toBe("8PGDM0"); await go("POST", "/api/engine/sync", { picks: [], slips: [slip], scores: [], status: {} }, H);
+    expect((await go("GET", "/api/today?day=" + day, undefined, { cookie: user })).body.slips[0].code).toBe("8PGDM0"); expect((await go("GET", "/api/today?day=" + day)).body.slips[0].code).toBeUndefined();
     expect(await N.kickoffAlerts()).toBe(1); expect(await N.kickoffAlerts()).toBe(0); expect((await D.picks.findOne({ id: "other:daily" }))!.kick_alert).toBeUndefined(); await D.picks.deleteMany({}); await D.slips.deleteMany({});
   });
 });

@@ -1,6 +1,6 @@
 import * as Clipboard from "expo-clipboard";
 import { useNavigation } from "@react-navigation/native";
-import { ChevronDown, ChevronUp, Lock } from "lucide-react-native";
+import { ChevronDown, ChevronUp, Copy, Lock } from "lucide-react-native";
 import { useState } from "react";
 import { Linking, Pressable, View } from "react-native";
 import { api, clock, pct } from "./api";
@@ -21,6 +21,12 @@ export function ChooseBookmaker({ onClose, then }: { onClose: () => void; then?:
   const { setUser, say, config } = useApp();
   const pick = (b: Bookmaker) => { onClose(); then?.(b); api<{ user: User }>("/me", { bookmaker: b }, "PATCH").then((r) => setUser(r.user), (e: Error) => say(e.message)); };
   return <Sheet title="Where do you bet?" onClose={onClose}><Row>{(Object.keys(config?.links ?? BOOK) as Bookmaker[]).map((b) => <View key={b} style={{ flex: 1 }}><Btn kind="line" onPress={() => pick(b)}>{BOOK[b]}</Btn></View>)}</Row><Soft>You choose once. We open it for you and never ask for your password there.</Soft></Sheet>;
+}
+/** The booking code itself, right under the slip's name: tap it to copy, or open the whole slip. */
+function SlipCode({ slip }: { slip: Slip }) {
+  const { user, config, say } = useApp(), code = slip.code;
+  if (!code || !config?.links.sportybet || user?.bookmaker === "stake") return null;
+  return <Row between><Pressable accessibilityRole="button" accessibilityLabel={`Copy SportyBet code ${code}`} onPress={() => void Clipboard.setStringAsync(code).then(() => say("Code copied"), () => say("The code is " + code))} style={{ flexDirection: "row", alignItems: "center", gap: 7, minHeight: 40, paddingHorizontal: 14, borderRadius: 99, backgroundColor: "rgba(10,59,46,.055)" }}><Soft>SportyBet code</Soft><T w="b" size={16} num>{code}</T><Copy size={15} color={C.soft} /></Pressable><Btn small onPress={() => void Linking.openURL("https://sportybet.com/?shareCode=" + code).catch(() => say("Could not open SportyBet"))}>Open</Btn></Row>;
 }
 /** With a booking code the whole slip opens ready. Without one, a short list says what to tap. */
 export function BetButton({ slip, legs }: { slip?: Slip; legs?: Placed[] }) {
@@ -67,7 +73,7 @@ export const DaySlips = ({ slips }: { slips: (Slip | LockedSlip)[] }) => <>{[...
 function DaySlip({ s }: { s: Slip | LockedSlip }) {
   const [track, setTrack] = useState(false), n = s.locked ? s.count : s.legs.length;
   const row = { borderTopWidth: 1, borderColor: C.line } as const;
-  return <View style={st.card}><Row between style={{ padding: 15 }}><T w="b" size={20}>{s.name}</T><Row style={{ gap: 7 }}><Status s={s.status} /><Soft>Odds</Soft><T w="b" size={23} num>{s.price.toFixed(2)}</T></Row></Row>
+  return <View style={st.card}><View style={{ padding: 15, gap: 12 }}><Row between><T w="b" size={20}>{s.name}</T><Row style={{ gap: 7 }}><Status s={s.status} /><Soft>Odds</Soft><T w="b" size={23} num>{s.price.toFixed(2)}</T></Row></Row>{!s.locked && s.status === "open" && Date.parse(s.kickoff) > Date.now() && <SlipCode slip={s} />}</View>
     {s.locked ? <Row style={{ ...row, padding: 15 }}><Lock size={16} color={C.soft} /><T>{n} picks for members</T></Row> : s.legs.map((l) => <View key={l.id} style={row}><PickCard p={l} leg /></View>)}
     <View style={{ ...row, padding: 15, gap: 12 }}><T size={14}>All {n} must land to win. We give that a <T w="b" size={14}>{pct(s.p)}</T> chance, about 1 time in {Math.max(2, Math.round(1 / s.p))}.</T>
       {!s.locked && s.status === "open" && Date.parse(s.kickoff) > Date.now() && <Row><BetButton slip={s} /><Btn small kind="line" onPress={() => setTrack(true)}>Track</Btn></Row>}</View>
