@@ -226,19 +226,23 @@ def test_basketball_only_offers_bets_people_can_find():
         assert [o["market"] for o in pk.basketball_options(q, none)] == ["H", "A"]
 
 
-def test_safe_is_the_two_likeliest_proven_picks():
-    g = lambda i, p, mk="1X", league="E0": {"id": i, "league": league, "options": [pk._mk(mk, p, base="ML" if mk in "HA" else None)]}
-    safe = lambda day, muted=frozenset(): next((s for s in pk.build_slips(day, muted) if s["key"] == "safe"), None)
-    day = [g("a", .88), g("b", .95), g("nba", .91, "H", "NBA"), g("c", .90, "O15"), g("win", .94, "1"), g("away", .93, "A", "NBA"), g("college", .96, "H", "NCAAB"), g("no price", .985), g("o25", .92, "O25")]
-    s = safe(day)
-    assert [x["id"] for x in s["legs"]] == ["b", "nba"]               # Straight wins, NBA away wins and college games look strong, but stay out.
-    assert s["p"] == round(.95 * .91, 4) and 1.02 < s["price"] < 1.15
-    assert pk.build_slips(day)[0]["key"] == "safe"                    # Safe is the first slip of the day.
-    assert [x["id"] for x in safe(day, {"H"})["legs"]] == ["b", "c"]  # A benched kind of pick stays out.
-    assert safe([g("a", .95), g("win", .94, "1")]) is None            # One pick alone is not a slip.
-    assert safe([g("a", .83), g("b", .82)]) is None                   # 68% together is not safe enough to call it Safe.
-    twice = [{"id": "x", "league": "E0", "options": [pk._mk("1X", .93), pk._mk("O15", .92)]}, g("y", .80)]
-    assert [(x["id"], x["market"]) for x in safe(twice)["legs"]] == [("x", "1X"), ("y", "1X")]  # Never two picks from the same game.
+def test_the_two_slips_of_a_day():
+    g = lambda i, p, mk="1X", league="E0", price=None: {"id": i, "league": league, "options": [pk._mk(mk, p, price, base="ML" if mk in "HA" else None)]}
+    slips = lambda day, muted=frozenset(): {s["key"]: s for s in pk.build_slips(day, muted)}
+    day = [g("a", .80), g("b", .87), g("c", .86), g("nba", .88, "H", "NBA"), g("d", .78), g("e", .76, "O15"), g("f", .75), g("college", .89, "H", "NCAAB"), g("o25", .89, "O25"), g("weak", .70)]
+    s = slips(day)
+    assert list(s) == ["safe", "balanced"]                              # Safe is the first slip of the day.
+    assert [x["id"] for x in s["safe"]["legs"]] == ["b", "c"]           # College games and over 2.5 look strong, but were never proved.
+    assert s["safe"]["p"] == round(.87 * .86, 4) and 1.1 < s["safe"]["price"] < 1.3
+    b = s["balanced"]; ids = {x["id"] for x in b["legs"]}
+    assert 3 <= len(b["legs"]) <= 5 and 2 <= b["price"] <= 3 and not ids & {"college", "o25", "weak"}
+    assert len(ids) == len(b["legs"])                                   # Never two picks from the same game.
+    assert "b" not in {x["id"] for v in slips(day, {"1X"}).values() for x in v["legs"]}  # A benched kind of pick stays out.
+    assert not slips([g("a", .85), g("weak", .70)])                     # One strong pick alone is not a slip.
+    assert list(slips([g("a", .88), g("b", .87), g("c", .86)])) == ["safe"]  # Three short prices do not reach 2 odds.
+    # A bookmaker's real price that is better than fair goes first. One that is far too good is a mistake.
+    best = slips(day + [g("good", .75, "1", price=1.45), g("wrong", .75, "1", price=2.4)])["balanced"]["legs"]
+    assert best[0]["id"] == "good" and "wrong" not in {x["id"] for x in best}
 
 
 def test_a_day_is_chosen_from_all_its_games(tmp_path, monkeypatch):

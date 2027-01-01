@@ -29,7 +29,7 @@ export function useLoad(path, every) {
 }
 export const pct = (p) => (p == null ? "–" : Math.round(p * 100) + "%");
 /** A chance in words people feel, never rounded up by much: "7 times in 10", "1 time in 4". */
-export const often = (p) => (p >= .5 ? `${Math.min(9, Math.floor(p * 10 + 0.2))} times in 10` : `1 time in ${Math.max(2, Math.round(1 / p))}`);
+export const often = (p) => (p >= .35 ? `${Math.min(9, Math.floor(p * 10 + 0.2))} times in 10` : `1 time in ${Math.max(2, Math.round(1 / p))}`);
 export const money = (n, c = "USD") => (c === "NGN" ? "₦" + Math.round(n).toLocaleString("en-US") : "$" + Number(n).toLocaleString("en-US", { minimumFractionDigits: n % 1 ? 2 : 0 }));
 /** A person's own stakes, with the money sign of where they live. */
 export const stakes = (n, sign = "$") => sign + Math.round(n).toLocaleString("en-US");

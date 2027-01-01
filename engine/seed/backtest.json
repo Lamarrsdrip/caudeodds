@@ -52,18 +52,18 @@
  "daily_roi": -0.0442,
  "slips": {
   "safe": {
-   "count": 778,
-   "hit": 0.8419,
-   "claimed": 0.8293,
-   "avg_price": 1.09,
-   "roi": -0.0845
+   "count": 840,
+   "hit": 0.7214,
+   "claimed": 0.7066,
+   "avg_price": 1.33,
+   "roi": -0.0455
   },
   "balanced": {
-   "count": 787,
-   "hit": 0.1906,
-   "claimed": 0.1743,
-   "avg_price": 4.8,
-   "roi": -0.0994
+   "count": 781,
+   "hit": 0.4302,
+   "claimed": 0.4057,
+   "avg_price": 2.23,
+   "roi": -0.0407
   }
  },
  "value": {
