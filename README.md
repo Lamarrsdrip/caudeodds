@@ -21,7 +21,7 @@ After changing anything in `web/`, run `npm run web` and commit `server/public`,
 - Keeps a live rating of every team (strength, attack, defence, shots, form, rest) and updates it after each game.
 - Predicts goals or points for both sides, turns that into a chance for every market, and blends in the bookmaker price when there is one.
 - A day of games runs from 05:00 to 05:00 UTC, so a late NBA night belongs to the evening it started in (`DAY_START` in `picks.py`, `dayOf` in `db.ts`, `lib.jsx` and `api.ts`). Its picks are chosen once, from all of its games, at 17:00 UTC the day before. Slips use games from 11:00 UTC on.
-- Publishes up to 15 daily picks, separate value picks, and a Safe and a Balanced slip. Published picks are locked; the server refuses late or changed ones.
+- Publishes up to 15 daily picks, separate value picks, a Safe slip in three sizes and a Balanced slip. Published picks are locked; the server refuses late or changed ones.
 - Learns again every week. A new brain is used only if it passes a test on recent games. A market that keeps landing less than promised is benched by itself.
 
 ## Search and AI
@@ -80,7 +80,7 @@ Only SportyBet and Stake. A user picks one once, then every pick and slip has on
 The address of the site is in `app.json` under `extra.site`. The store builds do not sell plans, because Apple and Google have their own payment rules. The `android-apk` build opens the website to pay. Alerts need the push keys that `eas-cli` sets up.
 
 ## Picks and SportyBet
-- The Picks page shows the day's **Safe** slip first, leg by leg, with **Balanced** right under it. Safe is the two strongest picks of the day. Balanced is three to five picks that together pay 2 to 3 odds. Both use only the kinds of pick and the competitions the engine was tested on (`build_slips` in `picks.py`, with the test numbers next to the rules). **Matches** has every other pick, and people can build their own slip there (kept on their phone).
+- The Picks page shows the day's **Safe** slip first, leg by leg, with **Balanced** right under it. Safe has three sizes inside one card: the two strongest picks of the day, and the same two with the likeliest others added to make four and six games. Balanced is three to five picks that together pay 2 to 3 odds. Both use only the kinds of pick and the competitions the engine was tested on (`build_slips` in `picks.py`, with the test numbers next to the rules). **Matches** has every other pick, and people can build their own slip there (kept on their phone).
 - `server/src/place.ts` writes every pick in SportyBet's own words: the market and the button to tap.
 - SportyBet has no official API, and its terms do not allow robots or commercial use of its data, so nothing here reads from it. The owner makes the booking code by hand: **Admin > Picks and slips** lists each bet with a **Find** button that opens SportyBet with that match already searched (`search` in `place.ts` picks the clearer team name). SportyBet keeps every tap in one slip. Press **Book Bet** there, then **Paste** and **Save** here. To bet it too, the owner logs in on SportyBet itself; ClaudeOdds never asks for or stores that password. From then on the Bet button opens the whole slip ready. Without a code, people get the same short list to tap.
 - Never add a way for people to give us their bookmaker password.

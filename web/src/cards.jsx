@@ -5,7 +5,7 @@ import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { Chance, Duo, ScoreMap } from "./art.jsx";
 import { burst } from "./pop.js";
-import { api, clock, often, pct, Sheet, useApp, useJob } from "./lib.jsx";
+import { api, clock, often, pct, Seg, Sheet, useApp, useJob } from "./lib.jsx";
 
 export const Status = ({ s, live }) => s === "won" ? <span className="tag won">Won</span> : s === "lost" ? <span className="tag lost">Lost</span> : s === "void" ? <span className="tag">Void</span>
   : live?.state === "live" ? <span className="tag on">{live.hs}–{live.as} · {live.clock}</span> : null;
@@ -30,12 +30,18 @@ export function PickCard({ p, leg }) {
   </article>;
 }
 
-/** The day's picks: Safe first, Balanced right under it. Every leg is shown like a pick, with one button for all of it. */
-export const DaySlips = ({ slips }) => [...slips].sort((a, b) => (a.key !== "safe") - (b.key !== "safe") || (a.status !== "open") - (b.status !== "open")).map((s) => <DaySlip key={s.id} s={s} />);
-function DaySlip({ s }) {
-  const [bet, setBet] = useState(false), n = s.locked ? s.count : s.legs.length;
+/** The day's picks: Safe on top with its sizes inside one card, Balanced right under it. Every leg is shown like a pick, with one button for all of it. */
+const SLIPS = ["safe", "safe2", "safe4", "safe6", "balanced"], count = (s) => (s.locked ? s.count : s.legs.length), isSafe = (s) => s.key.startsWith("safe");
+export function DaySlips({ slips }) {
+  const [want, setWant] = useState(0), sizes = [], rest = [];
+  for (const s of [...slips].sort((a, b) => SLIPS.indexOf(a.key) - SLIPS.indexOf(b.key) || (a.status !== "open") - (b.status !== "open"))) (isSafe(s) && !sizes.some((x) => count(x) === count(s)) ? sizes : rest).push(s);
+  const now = sizes.find((s) => count(s) === want) ?? sizes[0], mark = (s) => (s.status === "won" ? " ✓" : s.status === "lost" ? " ✗" : "");
+  return <>{now && <DaySlip s={now} title="Safe" base={count(sizes[0])} tabs={sizes.length > 1 && <Seg label="How many games" value={count(now)} onChange={setWant} options={sizes.map((s) => [count(s), `${count(s)} games${mark(s)}`])} />} />}{rest.map((s) => <DaySlip key={s.id} s={s} title={s.name} />)}</>;
+}
+function DaySlip({ s, title, tabs, base }) {
+  const [bet, setBet] = useState(false), n = count(s);
   const before = s.status === "open" && Date.parse(s.kickoff) > Date.now();
-  return <section className="card list"><div className="pad stack"><div className="row between"><h2>{s.name}</h2><span className="row" style={{ gap: 7 }}><Status s={s.status} /><span className="small soft">Odds</span><b className="num" style={{ fontSize: 23 }}>{s.price.toFixed(2)}</b></span></div>{s.key === "safe" && s.p >= .6 && <p className="small soft">The day's {n} strongest picks</p>}{s.key === "balanced" && s.price <= 3 && <p className="small soft">Bigger odds, lands less often</p>}{before && !s.locked && <SlipCode slip={s} />}</div>
+  return <section className="card list"><div className="pad stack"><div className="row between"><h2>{title}</h2><span className="row" style={{ gap: 7 }}><Status s={s.status} /><span className="small soft">Odds</span><b className="num" style={{ fontSize: 23 }}>{s.price.toFixed(2)}</b></span></div>{tabs}{s.key === "safe2" && <p className="small soft">The day's 2 strongest picks</p>}{(s.key === "safe4" || s.key === "safe6") && <p className="small soft">{base === 2 ? `The same 2 and ${n - 2} more. ` : ""}Bigger odds, lands less often</p>}{s.key === "balanced" && s.price <= 3 && <p className="small soft">Bigger odds, lands less often</p>}{before && !s.locked && <SlipCode slip={s} />}</div>
     {s.locked ? <div className="lockrow"><Lock size={16} className="soft" aria-hidden="true" /><span className="grow">{n} picks for members</span></div> : s.legs.map((l) => <PickCard key={l.id} p={l} leg />)}
     <div className="pad stack"><p className="small">{n === 2 ? "Both" : `All ${n}`} must land to win. We give that a <b>{pct(s.p)}</b> chance, about {often(s.p)}.</p>
       {before && !s.locked && <><div className="row"><BetButton big slip={s} /></div><div className="row half"><AddAll picks={s.legs.map((l) => ({ ...l, id: l.match_id }))} /><button className="btn line" onClick={() => setBet(true)}>Track</button></div></>}</div>

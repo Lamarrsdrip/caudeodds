@@ -4,7 +4,7 @@ import { env } from "../env.js";
 import { queueQuietly } from "../mail.js";
 import { place } from "../place.js";
 import { mustWorker } from "../auth.js";
-import { bets, DAY_START, getKv, dayOf, matches, nowIso, picks, regroup, setKv, slips } from "../db.js";
+import { bets, DAY_START, getKv, dayOf, matches, nowIso, picks, regroup, setKv, slipOrder, slips } from "../db.js";
 import { push } from "../notify.js";
 import { announce } from "../site/discover.js";
 import { matchSlug, matchUrl } from "../site/kit.js";
@@ -76,7 +76,7 @@ export async function engineRoutes(app: FastifyInstance) {
     }
     // The owner makes the booking codes by hand, so tell them the moment there is something to book: Safe first, each slip with its own code.
     for (const day of new Set(made.map((m) => m.day))) if (env.ADMIN_EMAIL) {
-      const list = made.filter((m) => m.day === day).sort((x, y) => Number(y.key === "safe") - Number(x.key === "safe")), names = list.map((m) => m.name).join(" and ");
+      const list = made.filter((m) => m.day === day).sort(slipOrder), names = list.map((m) => m.name).join(", ");
       queueQuietly("code:" + list.map((m) => m.id).join("+"), { kind: "account", to: env.ADMIN_EMAIL, subject: `Make the SportyBet code${list.length > 1 ? "s" : ""} for ${day}: ${names}`, lines: ["The new picks are ready. Tap these on SportyBet, press Book Bet, then paste the code in the admin. Each slip has its own code.", ...list.flatMap((m) => [`${m.name}, ${m.legs.length} picks:`, ...m.legs.map((l) => { const w = place(String(l["market"]), String(l["home"]), String(l["away"])); return `${l["home"]} v ${l["away"]}: ${w ? `${w.where}, ${w.tap}` : l["label"]}`; })]), "With the code saved, every customer opens the whole slip in one tap."], button: { text: "Paste the code", url: env.SITE_URL + "/admin/picks" } });
     }
     if (b.scores.length) await matches.bulkWrite(b.scores.map(({ id, ...s }) => ({ updateOne: { filter: { id }, update: { $set: s } } })), { ordered: false });
@@ -89,7 +89,7 @@ export async function engineRoutes(app: FastifyInstance) {
       const n = await picks.countDocuments({ day, kind: "daily", kickoff: { $gt: now } });
       if (n >= 1) { await setKv(key, day); void push("picks", { title: `${when} picks are in`, body: "Open the app to see them, with the real chance of each one.", url: "/app" }).catch(() => undefined); }
     }
-    if (wonSlip) void push("results", { title: `${wonSlip} slip landed`, body: "Every leg came in. See it on the record.", url: "/app/record" }).catch(() => undefined);
+    if (wonSlip) void push("results", { title: `Won: ${wonSlip}`, body: "Every leg came in. See it on the record.", url: "/app/record" }).catch(() => undefined);
     return { new_picks: fresh, settled: settled.length };
   });
 }

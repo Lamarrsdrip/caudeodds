@@ -3,7 +3,7 @@ import { placed } from "../place.js";
 import { z } from "zod";
 import { AI_MODELS, call } from "../ai.js";
 import { check, endSession, hash, HttpError, ip, limit, mustAdmin, sha, startSession, token } from "../auth.js";
-import { audit, bets, chats, getKv, dayOf, log, mails, matches, nowIso, payments, picks, posts, pushSubs, setKv, slips, users } from "../db.js";
+import { audit, bets, chats, getKv, dayOf, log, mails, matches, nowIso, payments, picks, posts, pushSubs, setKv, slipOrder, slips, users } from "../db.js";
 import { sendIndexNow, urls, visitReport } from "../site/discover.js";
 import { env } from "../env.js";
 import { queueQuietly } from "../mail.js";
@@ -76,7 +76,7 @@ export async function adminRoutes(app: FastifyInstance) {
 
     a.get("/api/admin/picks", async (r) => {
       const d = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).catch(dayOf()).parse((r.query as { day?: string }).day);
-      return { day: d, picks: await picks.find({ day: d }, { projection: { _id: 0 } }).sort({ kind: 1, p: -1 }).toArray(), slips: (await slips.find({ day: d }, { projection: { _id: 0 } }).sort({ key: -1 }).toArray()).map((s) => ({ ...s, legs: s["legs"].map((l: Record<string, unknown>) => placed(l)) })), matches: await matches.countDocuments({ day: d }) };
+      return { day: d, picks: await picks.find({ day: d }, { projection: { _id: 0 } }).sort({ kind: 1, p: -1 }).toArray(), slips: (await slips.find({ day: d }, { projection: { _id: 0 } }).toArray()).sort(slipOrder).map((s) => ({ ...s, legs: s["legs"].map((l: Record<string, unknown>) => placed(l)) })), matches: await matches.countDocuments({ day: d }) };
     });
     a.post("/api/admin/slips/:id/code", async (r) => {
       // Accept what people really copy: the code, or the whole share link.

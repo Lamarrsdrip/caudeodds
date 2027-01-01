@@ -251,8 +251,8 @@ describe("emails", () => {
     await M.sendWaiting(); expect(outbox.filter((m) => /Today's picks/.test(m.subject))).toHaveLength(people);
     // With slips, the mail lists Safe first, then Balanced, and counts a game that is in both once.
     const sl = (key: string, name: string, price: number, ids: string[]) => ({ id: `${day}:${key}`, key, name, day, kickoff: at, price, p: 0.7, status: "open", legs: ids.map((id) => ({ id, home: "Home " + id, away: "Away", market: "1", label: "Home to win", p: 0.84, price: 1.2 })) });
-    await D.slips.insertMany([sl("balanced", "Balanced", 4, ["b", "c", "d"]), sl("safe", "Safe", 1.35, ["a", "b"])] as never); await D.setKv("mail_picks_day", ""); await D.mails.deleteMany({}); await M.makeMails(now);
-    const both = (await D.mails.findOne({ kind: "picks" }))!, text = both["lines"].join("\n"); expect(both["subject"]).toBe("Today's picks: 4 ready"); expect(text.indexOf("Safe: 2 picks, odds 1.35")).toBe(0); expect(text.indexOf("Balanced: 3 picks, odds 4.00")).toBeGreaterThan(0);
+    await D.slips.insertMany([sl("balanced", "Balanced", 4, ["b", "c", "d"]), sl("safe4", "Safe 4 games", 1.5, ["a", "b", "x", "y"]), sl("safe2", "Safe 2 games", 1.35, ["a", "b"])] as never); await D.setKv("mail_picks_day", ""); await D.mails.deleteMany({}); await M.makeMails(now);
+    const both = (await D.mails.findOne({ kind: "picks" }))!, text = both["lines"].join("\n"); expect(both["subject"]).toBe("Today's picks: 4 ready"); expect(text.indexOf("Safe 2 games: 2 picks, odds 1.35")).toBe(0); expect(text.indexOf("Balanced: 3 picks, odds 4.00")).toBeGreaterThan(0); expect(text).toContain("Also in the app, Safe 4 games: odds 1.50, 70% chance."); expect(text).not.toContain("Home x");
     await D.slips.deleteMany({ day }); await D.mails.deleteMany({});
     const u = (await D.users.findOne({ email: "a.b@gmail.com" }))!, link = new URL(M.stopLink(u.id));
     expect(outbox.find((m) => m.to === u.email)!.headers!["List-Unsubscribe"]).toContain(link.search);
@@ -352,8 +352,9 @@ describe("picks in the bookmaker's words", () => {
     expect((await go("POST", `/api/admin/slips/${encodeURIComponent(slip.id)}/code`, { code: "8pgdm0" }, { cookie: admin })).body.code).toBe("8PGDM0"); await go("POST", "/api/engine/sync", { picks: [], slips: [slip], scores: [], status: {} }, H);
     expect((await go("GET", "/api/today?day=" + day, undefined, { cookie: user })).body.slips[0].code).toBe("8PGDM0"); expect((await go("GET", "/api/today?day=" + day)).body.slips[0].code).toBeUndefined();
     // Safe comes first in the admin, rings its own games, and a game that is in both slips rings once.
-    const safe = { ...slip, id: day + ":safe", key: "safe", name: "Safe", price: 1.35, p: 0.7, legs: [l("g3", soon, "H"), l("g1", soon, "H")] }; await go("POST", "/api/engine/sync", { picks: [], slips: [safe], scores: [], status: {} }, H);
-    expect((await go("GET", "/api/admin/picks?day=" + day, undefined, { cookie: admin })).body.slips.map((x: { key: string }) => x.key)).toEqual(["safe", "balanced"]);
+    const safe = { ...slip, id: day + ":safe2", key: "safe2", name: "Safe 2 games", price: 1.35, p: 0.7, legs: [l("g3", soon, "H"), l("g1", soon, "H")] }, safe4 = { ...safe, id: day + ":safe4", key: "safe4", name: "Safe 4 games", price: 1.5, legs: [...safe.legs, l("g4", late, "H"), l("g5", late, "H")] }; await go("POST", "/api/engine/sync", { picks: [], slips: [safe4, safe], scores: [], status: {} }, H);
+    await vi.waitFor(async () => expect(await D.mails.countDocuments({ subject: `Make the SportyBet codes for ${day}: Safe 2 games, Safe 4 games` })).toBe(1));
+    expect((await go("GET", "/api/admin/picks?day=" + day, undefined, { cookie: admin })).body.slips.map((x: { key: string }) => x.key)).toEqual(["safe2", "safe4", "balanced"]);
     expect(await N.kickoffAlerts()).toBe(2); expect(await N.kickoffAlerts()).toBe(0); expect((await D.picks.findOne({ id: "other:daily" }))!.kick_alert).toBeUndefined(); await D.picks.deleteMany({}); await D.slips.deleteMany({});
   });
 });
