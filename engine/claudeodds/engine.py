@@ -359,7 +359,8 @@ class Engine:
             today = late if len(late) >= 4 else today
             made = {s["key"] for s in old if pk.game_day(datetime.fromisoformat(s["kickoff"])) == day}
             for s in pk.build_slips([{"id": c["id"], "league": c["league"], "options": c["options"]} for c in today], muted):
-                if s["key"] in made or len(today) < 4:
+                # A day published by an older version has one Safe already. It does not get more.
+                if s["key"] in made or len(today) < 4 or (s["key"].startswith("safe") and any(k.startswith("safe") for k in made)):
                     continue
                 by = {c["id"]: c for c in today}
                 s["legs"] = [{**{k: by[g["id"]][k] for k in ("sport", "league_name", "kickoff", "home", "away", "logo_h", "logo_a")},

@@ -67,7 +67,7 @@ def run(foot: pd.DataFrame, hoops: dict[str, pd.DataFrame], start: str = "2023-0
                     cards.append({**c, "sport": "basketball", "league": o.get("league") or "NBA", "home": o["home"], "away": o["away"], "hs": int(o["hp"]), "as": int(o["ap"]), "day": o["date"], "won": pk.settle(c["market"], o["hp"], o["ap"]) == "won"})
     C = pd.DataFrame(cards)
     C["id"] = np.arange(len(C))
-    daily, slips = [], {"safe": [], "balanced": []}
+    daily, slips = [], {"safe2": [], "safe4": [], "safe6": [], "balanced": []}
     for _, g in C[C.p >= pk.STRONG].groupby("day"):
         top = g.assign(rank=g.score + .08 * g.price_known).sort_values("rank", ascending=False).head(pk.DAILY_LIMIT).to_dict("records")
         daily += top

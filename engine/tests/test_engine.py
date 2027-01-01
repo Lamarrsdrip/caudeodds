@@ -226,19 +226,26 @@ def test_basketball_only_offers_bets_people_can_find():
         assert [o["market"] for o in pk.basketball_options(q, none)] == ["H", "A"]
 
 
-def test_safe_is_the_two_likeliest_proven_picks():
-    g = lambda i, p, mk="1X", league="E0": {"id": i, "league": league, "options": [pk._mk(mk, p, base="ML" if mk in "HA" else None)]}
-    safe = lambda day, muted=frozenset(): next((s for s in pk.build_slips(day, muted) if s["key"] == "safe"), None)
-    day = [g("a", .88), g("b", .95), g("nba", .91, "H", "NBA"), g("c", .90, "O15"), g("win", .94, "1"), g("away", .93, "A", "NBA"), g("college", .96, "H", "NCAAB"), g("no price", .985), g("o25", .92, "O25")]
-    s = safe(day)
-    assert [x["id"] for x in s["legs"]] == ["b", "nba"]               # Straight wins, NBA away wins and college games look strong, but stay out.
-    assert s["p"] == round(.95 * .91, 4) and 1.02 < s["price"] < 1.15
-    assert pk.build_slips(day)[0]["key"] == "safe"                    # Safe is the first slip of the day.
-    assert [x["id"] for x in safe(day, {"H"})["legs"]] == ["b", "c"]  # A benched kind of pick stays out.
-    assert safe([g("a", .95), g("win", .94, "1")]) is None            # One pick alone is not a slip.
-    assert safe([g("a", .83), g("b", .82)]) is None                   # 68% together is not safe enough to call it Safe.
-    twice = [{"id": "x", "league": "E0", "options": [pk._mk("1X", .93), pk._mk("O15", .92)]}, g("y", .80)]
-    assert [(x["id"], x["market"]) for x in safe(twice)["legs"]] == [("x", "1X"), ("y", "1X")]  # Never two picks from the same game.
+def test_the_two_slips_of_a_day():
+    g = lambda i, p, mk="1X", league="E0", price=None: {"id": i, "league": league, "options": [pk._mk(mk, p, price, base="ML" if mk in "HA" else None)]}
+    slips = lambda day, muted=frozenset(): {s["key"]: s for s in pk.build_slips(day, muted)}
+    day = [g("a", .80), g("b", .87), g("c", .86), g("nba", .88, "H", "NBA"), g("d", .78), g("e", .76, "O15"), g("f", .75), g("sure", .95), g("surer", .96, "O15"), g("win", .94, "1"), g("no price", .985), g("college", .89, "H", "NCAAB"), g("o25", .89, "O25"), g("weak", .70)]
+    s = slips(day)
+    assert [(k, v["name"]) for k, v in s.items()] == [("safe2", "Safe 2 games"), ("safe4", "Safe 4 games"), ("safe6", "Safe 6 games"), ("balanced", "Balanced")]
+    legs = lambda k: [x["id"] for x in s[k]["legs"]]
+    assert legs("safe2") == ["b", "c"]                                  # College games and over 2.5 look strong, but were never proved.
+    assert s["safe2"]["p"] == round(.87 * .86, 4) and 1.1 < s["safe2"]["price"] < 1.3
+    assert legs("safe4") == ["b", "c", "surer", "sure"] and legs("safe6") == ["b", "c", "surer", "sure", "nba", "a"]  # The same two, then the likeliest left.
+    assert s["safe2"]["price"] < s["safe4"]["price"] < s["safe6"]["price"] and s["safe2"]["p"] > s["safe4"]["p"] > s["safe6"]["p"]
+    b = s["balanced"]; ids = {x["id"] for x in b["legs"]}
+    assert 3 <= len(b["legs"]) <= 5 and 2 <= b["price"] <= 3 and not ids & {"college", "o25", "weak"}
+    assert len(ids) == len(b["legs"])                                   # Never two picks from the same game.
+    assert "b" not in {x["id"] for v in slips(day, {"1X"}).values() for x in v["legs"]}  # A benched kind of pick stays out.
+    assert not slips([g("a", .85), g("weak", .70)])                     # One strong pick alone is not a slip.
+    assert list(slips([g("a", .88), g("b", .87), g("c", .86)])) == ["safe2"]  # Three short prices do not reach 2 odds.
+    # A bookmaker's real price that is better than fair goes first. One that is far too good is a mistake.
+    best = slips(day + [g("good", .75, "1", price=1.45), g("wrong", .75, "1", price=2.4)])["balanced"]["legs"]
+    assert best[0]["id"] == "good" and "wrong" not in {x["id"] for x in best}
 
 
 def test_a_day_is_chosen_from_all_its_games(tmp_path, monkeypatch):
@@ -256,14 +263,14 @@ def test_a_day_is_chosen_from_all_its_games(tmp_path, monkeypatch):
     monkeypatch.setattr(E, "now", lambda: at("2026-12-30T16:00"))
     e._publish(cards, set())
     assert {p["day"] for p in picks()} == {"2026-12-30"} and len(picks()) == pk.DAILY_LIMIT
-    assert sorted(s["id"] for s in slips()) == ["2026-12-30:safe", "2026-12-31:balanced"]  # That night has its Balanced already.
+    assert sorted(s["id"] for s in slips()) == ["2026-12-30:safe2", "2026-12-30:safe4", "2026-12-30:safe6", "2026-12-31:balanced"]  # That night has its Balanced already.
     monkeypatch.setattr(E, "now", lambda: at("2026-12-30T17:05"))
     e._publish(cards, set())
     new = [p for p in picks() if p["day"] == "2026-12-31"]
     assert len(new) == pk.DAILY_LIMIT and not [p for p in new if p["id"].startswith("late")]
     mine = {s["id"]: s for s in slips()}
-    assert set(mine) == {"2026-12-30:safe", "2026-12-31:balanced", "2026-12-31:balanced:2", "2026-12-31:safe"}
-    assert all(s["kickoff"] >= "2026-12-31T11" for i, s in mine.items() if i in ("2026-12-31:balanced:2", "2026-12-31:safe"))
+    assert set(mine) == {"2026-12-31:balanced", "2026-12-31:balanced:2"} | {f"{d}:safe{n}" for d in ("2026-12-30", "2026-12-31") for n in (2, 4, 6)}
+    assert all(s["kickoff"] >= "2026-12-31T11" for i, s in mine.items() if i in ("2026-12-31:balanced:2", "2026-12-31:safe2", "2026-12-31:safe6"))
     # A lost slip still shows how its other games ended.
     lost = {"id": "old", "key": "safe", "kickoff": "2026-12-29T19:00:00+00:00", "status": "lost", "legs": [{"id": n, "status": st, "kickoff": "2026-12-29T19:00:00+00:00", "market": "H"} for n, st in (("a", "lost"), ("b", "open"))]}
     e.st.set("slips", {**e.st.get("slips", {}), "2026-12-29": [lost]})
@@ -273,5 +280,9 @@ def test_a_day_is_chosen_from_all_its_games(tmp_path, monkeypatch):
     assert [done["status"]] + [g["status"] for g in done["legs"]] == ["lost", "lost", "won"]
     e.st.set("slips", {k: v for k, v in e.st.get("slips", {}).items() if k != "2026-12-29"})
     e._publish(cards, set())
-    assert len(slips()) == 4 and len(picks()) == 2 * pk.DAILY_LIMIT
+    assert len(slips()) == 8 and len(picks()) == 2 * pk.DAILY_LIMIT
+    # A day that an older version gave its one Safe keeps just that one.
+    e.st.set("slips", {"2026-12-31": [{**mine["2026-12-31:safe2"], "id": "2026-12-31:safe", "key": "safe"}]})
+    e._publish(cards, set())
+    assert sorted(s["id"] for s in slips() if s["day"] == "2026-12-31") == ["2026-12-31:balanced", "2026-12-31:safe"]
     assert [str(pk.next_open(at(t)))[:16] for t in ("2026-12-30T16:59", "2026-12-30T17:00")] == ["2026-12-30 17:00", "2026-12-31 17:00"]

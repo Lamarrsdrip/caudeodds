@@ -1,4 +1,4 @@
-import { getKv, matches, picks, slips } from "./db.js";
+import { getKv, matches, picks, slipOrder, slips } from "./db.js";
 
 /** Everything here is counted from locked picks. Nothing can be edited or hidden. */
 export async function record(days = 3650) {
@@ -19,7 +19,7 @@ export async function record(days = 3650) {
   return {
     daily: fold(daily), banker: fold(daily.filter((r) => r["_id"].tier === "banker")), strong: fold(daily.filter((r) => r["_id"].tier === "strong")),
     value: fold(by.filter((r) => r["_id"].kind === "value")), sports: Object.fromEntries(bySport.map((r) => [r["_id"], fold([r])])),
-    slips: Object.fromEntries(slipRows.map((r) => [r["_id"], { name: r["name"], ...fold([r]) }])),
+    slips: Object.fromEntries(slipRows.sort((a, b) => slipOrder({ key: a["_id"] }, { key: b["_id"] })).map((r) => [r["_id"], { name: r["name"], ...fold([r]) }])),
   };
 }
 export async function backtest() { return ((await getKv<Record<string, unknown>>("engine_status", {}))["backtest"] as object) ?? null; }
