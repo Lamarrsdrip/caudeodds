@@ -75,7 +75,7 @@ function DaySlip({ s }: { s: Slip | LockedSlip }) {
   const row = { borderTopWidth: 1, borderColor: C.line } as const;
   return <View style={st.card}><View style={{ padding: 15, gap: 12 }}><Row between><T w="b" size={20}>{s.name}</T><Row style={{ gap: 7 }}><Status s={s.status} /><Soft>Odds</Soft><T w="b" size={23} num>{s.price.toFixed(2)}</T></Row></Row>{s.key === "safe" && s.p >= 0.6 && <Soft>The day's {n} strongest picks</Soft>}{!s.locked && s.status === "open" && Date.parse(s.kickoff) > Date.now() && <SlipCode slip={s} />}</View>
     {s.locked ? <Row style={{ ...row, padding: 15 }}><Lock size={16} color={C.soft} /><T>{n} picks for members</T></Row> : s.legs.map((l) => <View key={l.id} style={row}><PickCard p={l} leg /></View>)}
-    <View style={{ ...row, padding: 15, gap: 12 }}><T size={14}>All {n} must land to win. We give that a <T w="b" size={14}>{pct(s.p)}</T> chance, about {often(s.p)}.</T>
+    <View style={{ ...row, padding: 15, gap: 12 }}><T size={14}>{n === 2 ? "Both" : `All ${n}`} must land to win. We give that a <T w="b" size={14}>{pct(s.p)}</T> chance, about {often(s.p)}.</T>
       {!s.locked && s.status === "open" && Date.parse(s.kickoff) > Date.now() && <Row><BetButton slip={s} /><Btn small kind="line" onPress={() => setTrack(true)}>Track</Btn></Row>}</View>
     {track && !s.locked && <TrackSheet item={{ id: s.id, title: `${n} picks`, label: s.name + " slip", p: s.p, price: s.price }} onClose={() => setTrack(false)} />}</View>;
 }

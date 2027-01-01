@@ -37,7 +37,7 @@ function DaySlip({ s }) {
   const before = s.status === "open" && Date.parse(s.kickoff) > Date.now();
   return <section className="card list"><div className="pad stack"><div className="row between"><h2>{s.name}</h2><span className="row" style={{ gap: 7 }}><Status s={s.status} /><span className="small soft">Odds</span><b className="num" style={{ fontSize: 23 }}>{s.price.toFixed(2)}</b></span></div>{s.key === "safe" && s.p >= .6 && <p className="small soft">The day's {n} strongest picks</p>}{before && !s.locked && <SlipCode slip={s} />}</div>
     {s.locked ? <div className="lockrow"><Lock size={16} className="soft" aria-hidden="true" /><span className="grow">{n} picks for members</span></div> : s.legs.map((l) => <PickCard key={l.id} p={l} leg />)}
-    <div className="pad stack"><p className="small">All {n} must land to win. We give that a <b>{pct(s.p)}</b> chance, about {often(s.p)}.</p>
+    <div className="pad stack"><p className="small">{n === 2 ? "Both" : `All ${n}`} must land to win. We give that a <b>{pct(s.p)}</b> chance, about {often(s.p)}.</p>
       {before && !s.locked && <><div className="row"><BetButton big slip={s} /></div><div className="row half"><AddAll picks={s.legs.map((l) => ({ ...l, id: l.match_id }))} /><button className="btn line" onClick={() => setBet(true)}>Track</button></div></>}</div>
     {bet && <BetSheet item={{ id: s.id, title: `${n} picks`, label: s.name + " slip", p: s.p, price: s.price }} onClose={() => setBet(false)} />}</section>;
 }
