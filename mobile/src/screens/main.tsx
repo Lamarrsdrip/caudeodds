@@ -67,7 +67,7 @@ export function Match() {
 
 /** True while the keyboard is up, so the box sits right on top of it. */
 function useKeyboard() { const [on, set] = useState(false); useEffect(() => { const a = Keyboard.addListener(Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow", () => set(true)), b = Keyboard.addListener(Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide", () => set(false)); return () => { a.remove(); b.remove(); }; }, []); return on; }
-const IDEAS = ["What are the best picks today?", "Give me a slip around 2 odds", "Which prices look too high?", "How good is your record?"];
+const IDEAS = ["What are the best picks today?", "What is in the Safe slip?", "Which prices look too high?", "How good is your record?"];
 export function Ask() {
   const { user } = useApp(), nav = useNavigation<Go>(), { data, error, reload } = useLoad<Chat>("/chat"), [msgs, setMsgs] = useState<Chat["messages"]>([]), [left, setLeft] = useState<number | null>(null), [text, setText] = useState(""), job = useJob(), { bottom } = useSafeAreaInsets(), typing = useKeyboard(), list = useRef<React.ComponentRef<typeof ScrollView>>(null);
   useEffect(() => { if (data) { setMsgs(data.messages); setLeft(data.left); } }, [data]);

@@ -249,6 +249,11 @@ describe("emails", () => {
     const people = await D.users.countDocuments({ role: "user" });
     expect(await D.mails.countDocuments({ kind: "picks" })).toBe(people);
     await M.sendWaiting(); expect(outbox.filter((m) => /Today's picks/.test(m.subject))).toHaveLength(people);
+    // With slips, the mail lists Safe first, then Balanced, and counts a game that is in both once.
+    const sl = (key: string, name: string, price: number, ids: string[]) => ({ id: `${day}:${key}`, key, name, day, kickoff: at, price, p: 0.7, status: "open", legs: ids.map((id) => ({ id, home: "Home " + id, away: "Away", market: "1", label: "Home to win", p: 0.84, price: 1.2 })) });
+    await D.slips.insertMany([sl("balanced", "Balanced", 4, ["b", "c", "d"]), sl("safe", "Safe", 1.35, ["a", "b"])] as never); await D.setKv("mail_picks_day", ""); await D.mails.deleteMany({}); await M.makeMails(now);
+    const both = (await D.mails.findOne({ kind: "picks" }))!, text = both["lines"].join("\n"); expect(both["subject"]).toBe("Today's picks: 4 ready"); expect(text.indexOf("Safe: 2 picks, odds 1.35")).toBe(0); expect(text.indexOf("Balanced: 3 picks, odds 4.00")).toBeGreaterThan(0);
+    await D.slips.deleteMany({ day }); await D.mails.deleteMany({});
     const u = (await D.users.findOne({ email: "a.b@gmail.com" }))!, link = new URL(M.stopLink(u.id));
     expect(outbox.find((m) => m.to === u.email)!.headers!["List-Unsubscribe"]).toContain(link.search);
     await page(link.pathname + link.search); expect((await D.users.findOne({ id: u.id }))!.notify?.mail_picks).not.toBe(false); // opening the page alone changes nothing
@@ -339,14 +344,17 @@ describe("picks in the bookmaker's words", () => {
     const tok = (await go("POST", "/api/admin/engine/token", {}, { cookie: admin })).body.token, H = { authorization: "Bearer " + tok };
     const slip = { id: day + ":balanced", key: "balanced", name: "Balanced", day, kickoff: soon, price: 2.56, p: 0.36, status: "open", legs: [l("g1", soon, "HH:2.5"), l("g2", late, "A")] };
     expect((await go("POST", "/api/engine/sync", { picks: [mk("other", 0, { kickoff: soon, day })], slips: [slip], scores: [], status: {} }, H)).code).toBe(200); await go("POST", "/api/engine/sync", { picks: [], slips: [slip], scores: [], status: {} }, H);
-    await vi.waitFor(async () => expect(await D.mails.countDocuments({ subject: `Make the SportyBet code for ${day}` })).toBe(1)); expect((await D.mails.findOne({ subject: `Make the SportyBet code for ${day}` }))!.lines.join()).toContain("Handicap (incl. overtime), Home +2.5");
+    await vi.waitFor(async () => expect(await D.mails.countDocuments({ subject: `Make the SportyBet code for ${day}: Balanced` })).toBe(1)); expect((await D.mails.findOne({ subject: `Make the SportyBet code for ${day}: Balanced` }))!.lines.join()).toContain("Handicap (incl. overtime), Home +2.5");
     await D.users.updateOne({ email: "a.b@gmail.com" }, { $set: { access_until: future(48) } }); const s = (await go("GET", "/api/today?day=" + day, undefined, { cookie: user })).body.slips[0];
     expect(s.legs[0]).toMatchObject({ match_id: "g1", place: { where: "Handicap (incl. overtime)", tap: "Home +2.5" } }); expect((await go("GET", "/api/today?day=" + day)).body.slips[0]).toMatchObject({ locked: true, count: 2 });
     expect((await go("GET", "/api/admin/picks?day=" + day, undefined, { cookie: admin })).body.slips[0].legs[1].place.tap).toBe("Away");
     // The owner's code reaches members at once, survives the next sync, and stays hidden from everybody else.
     expect((await go("POST", `/api/admin/slips/${encodeURIComponent(slip.id)}/code`, { code: "8pgdm0" }, { cookie: admin })).body.code).toBe("8PGDM0"); await go("POST", "/api/engine/sync", { picks: [], slips: [slip], scores: [], status: {} }, H);
     expect((await go("GET", "/api/today?day=" + day, undefined, { cookie: user })).body.slips[0].code).toBe("8PGDM0"); expect((await go("GET", "/api/today?day=" + day)).body.slips[0].code).toBeUndefined();
-    expect(await N.kickoffAlerts()).toBe(1); expect(await N.kickoffAlerts()).toBe(0); expect((await D.picks.findOne({ id: "other:daily" }))!.kick_alert).toBeUndefined(); await D.picks.deleteMany({}); await D.slips.deleteMany({});
+    // Safe comes first in the admin, rings its own games, and a game that is in both slips rings once.
+    const safe = { ...slip, id: day + ":safe", key: "safe", name: "Safe", price: 1.35, p: 0.7, legs: [l("g3", soon, "H"), l("g1", soon, "H")] }; await go("POST", "/api/engine/sync", { picks: [], slips: [safe], scores: [], status: {} }, H);
+    expect((await go("GET", "/api/admin/picks?day=" + day, undefined, { cookie: admin })).body.slips.map((x: { key: string }) => x.key)).toEqual(["safe", "balanced"]);
+    expect(await N.kickoffAlerts()).toBe(2); expect(await N.kickoffAlerts()).toBe(0); expect((await D.picks.findOne({ id: "other:daily" }))!.kick_alert).toBeUndefined(); await D.picks.deleteMany({}); await D.slips.deleteMany({});
   });
 });
 

@@ -68,7 +68,7 @@ export function Match() {
 }
 const Form = ({ list }) => <span className="formdots">{list.map((g, i) => <span key={i} className={g[0]}>{g[0]}</span>)}</span>;
 
-const ASK = ["What are the best picks today?", "Give me a slip around 2 odds", "Which prices look too high?", "How good is your record?"];
+const ASK = ["What are the best picks today?", "What is in the Safe slip?", "Which prices look too high?", "How good is your record?"];
 export function Ask() {
   const { user } = useApp(), { data, error, reload } = useLoad("/chat"), [msgs, setMsgs] = useState([]), [left, setLeft] = useState(null), [text, setText] = useState(""), job = useJob(), end = useRef(null);
   useEffect(() => { if (data) { setMsgs(data.messages); setLeft(data.left); } }, [data]);
@@ -97,7 +97,7 @@ export function Record() {
     {b && <section className="stack"><div><h2>Test on past seasons</h2><p className="small soft">{date(b.from, { month: "short", year: "numeric" })} to {date(b.to, { month: "short", year: "numeric" })}. The engine only saw games from before each one it picked. This is a test, not money won.</p></div>
       <div className="stats"><Stat v={pct(b.daily_hit)} k={`of ${b.daily_picks.toLocaleString()} daily picks landed`} /><Stat v={pct(b.slips.safe?.hit)} k={`Safe slips landed, average odds ${b.slips.safe?.avg_price}`} /><Stat v={pct(b.slips.balanced?.hit)} k={`Balanced slips landed, average odds ${b.slips.balanced?.avg_price}`} />{b.value && <Stat v={(b.value.roi > 0 ? "+" : "") + (b.value.roi * 100).toFixed(1) + "%"} k={`Return on ${b.value.bets.toLocaleString()} value picks at the best price`} />}</div>
       <Calibration rows={b.calibration} /><a className="btn line" style={{ justifySelf: "start" }} href="/test">See all {b.daily_picks.toLocaleString()} test picks</a>
-      <div className="note">Be clear on this: landing often is not the same as making money. Safe picks have short odds, so the same stake on every daily pick lost about {Math.round(-(b.daily_roi ?? 0) * 100)}% in this test, and slips lost about {Math.round(-(b.slips.safe?.roi ?? 0) * 100)}% of stakes over time. Value picks at the best price did best, and even that gain is small and not certain.</div></section>}</div>
+      <div className="note">Be clear on this: landing often is not the same as making money. Safe picks have short odds, so the same stake on every daily pick lost about {Math.round(-(b.daily_roi ?? 0) * 100)}% in this test. Safe slips lost about {Math.round(-(b.slips.safe?.roi ?? 0) * 100)}% and Balanced slips about {Math.round(-(b.slips.balanced?.roi ?? 0) * 100)}%. Value picks at the best price did best, and even that gain is small and not certain.</div></section>}</div>
   </div>;
 }
 const Stat = ({ v, k }) => <div><div className="v num">{v}</div><div className="k">{k}</div></div>;

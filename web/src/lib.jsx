@@ -28,6 +28,8 @@ export function useLoad(path, every) {
   return { data: s.path === path ? s.data : kept.get(path) ?? null, error: s.path === path ? s.error : null, reload: load };
 }
 export const pct = (p) => (p == null ? "–" : Math.round(p * 100) + "%");
+/** A chance in words people feel: "7 times in 10", "1 time in 4". */
+export const often = (p) => (p >= .5 ? `${Math.min(9, Math.round(p * 10))} times in 10` : `1 time in ${Math.max(2, Math.round(1 / p))}`);
 export const money = (n, c = "USD") => (c === "NGN" ? "₦" + Math.round(n).toLocaleString("en-US") : "$" + Number(n).toLocaleString("en-US", { minimumFractionDigits: n % 1 ? 2 : 0 }));
 /** A person's own stakes, with the money sign of where they live. */
 export const stakes = (n, sign = "$") => sign + Math.round(n).toLocaleString("en-US");

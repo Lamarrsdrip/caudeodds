@@ -23,7 +23,7 @@ const full = (zone: string) => (m: Document): string => {
 };
 async function board() {
   const day = dayOf(), next = dayOf(Date.now() + 86_400_000), now = new Date().toISOString();
-  const [p, s] = await Promise.all([picks.find({ day: { $in: [day, next] }, kickoff: { $gte: now } }).sort({ p: -1 }).toArray(), slips.find({ day: { $in: [day, next] }, status: "open" }).toArray()]);
+  const [p, s] = await Promise.all([picks.find({ day: { $in: [day, next] }, kickoff: { $gte: now } }).sort({ p: -1 }).toArray(), slips.find({ day: { $in: [day, next] }, status: "open" }).sort({ day: 1, price: 1 }).toArray()]);
   return { day, daily: p.filter((x) => x["kind"] === "daily"), value: p.filter((x) => x["kind"] === "value"), slips: s };
 }
 
