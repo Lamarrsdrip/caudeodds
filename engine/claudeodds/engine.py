@@ -358,7 +358,7 @@ class Engine:
             late = [c for c in today if datetime.fromisoformat(c["kickoff"]) >= pk.at_hour(day, pk.SLIP_FROM)]
             today = late if len(late) >= 4 else today
             made = {s["key"] for s in old if pk.game_day(datetime.fromisoformat(s["kickoff"])) == day}
-            for s in pk.build_slips([{"id": c["id"], "options": c["options"]} for c in today], muted):
+            for s in pk.build_slips([{"id": c["id"], "league": c["league"], "options": c["options"]} for c in today], muted):
                 if s["key"] in made or len(today) < 4:
                     continue
                 by = {c["id"]: c for c in today}

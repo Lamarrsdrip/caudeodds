@@ -76,7 +76,7 @@ export async function adminRoutes(app: FastifyInstance) {
 
     a.get("/api/admin/picks", async (r) => {
       const d = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).catch(dayOf()).parse((r.query as { day?: string }).day);
-      return { day: d, picks: await picks.find({ day: d }, { projection: { _id: 0 } }).sort({ kind: 1, p: -1 }).toArray(), slips: (await slips.find({ day: d }, { projection: { _id: 0 } }).sort({ key: 1 }).toArray()).map((s) => ({ ...s, legs: s["legs"].map((l: Record<string, unknown>) => placed(l)) })), matches: await matches.countDocuments({ day: d }) };
+      return { day: d, picks: await picks.find({ day: d }, { projection: { _id: 0 } }).sort({ kind: 1, p: -1 }).toArray(), slips: (await slips.find({ day: d }, { projection: { _id: 0 } }).sort({ key: -1 }).toArray()).map((s) => ({ ...s, legs: s["legs"].map((l: Record<string, unknown>) => placed(l)) })), matches: await matches.countDocuments({ day: d }) };
     });
     a.post("/api/admin/slips/:id/code", async (r) => {
       // Accept what people really copy: the code, or the whole share link.

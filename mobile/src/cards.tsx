@@ -3,7 +3,7 @@ import { useNavigation } from "@react-navigation/native";
 import { ChevronDown, ChevronUp, Copy, Lock } from "lucide-react-native";
 import { useState } from "react";
 import { Linking, Pressable, View } from "react-native";
-import { api, clock, pct } from "./api";
+import { api, clock, often, pct } from "./api";
 import { useApp } from "./app-state";
 import type { Go } from "./nav";
 import { C } from "./theme";
@@ -69,13 +69,13 @@ export function PickCard({ p, leg }: { p: Pick | LockedPick | (Leg & { kind?: un
     {track && <TrackSheet item={{ id: p.id, title: `${p.home} v ${p.away}`, label: p.label, p: p.p, price }} onClose={() => setTrack(false)} />}</View>;
 }
 /** The day's picks: one slip, every leg shown like a pick, one button for all of it. */
-export const DaySlips = ({ slips }: { slips: (Slip | LockedSlip)[] }) => <>{[...slips].sort((a, b) => Number(b.key === "balanced") - Number(a.key === "balanced") || Number(b.status === "open") - Number(a.status === "open")).map((s) => <DaySlip key={s.id} s={s} />)}</>;
+export const DaySlips = ({ slips }: { slips: (Slip | LockedSlip)[] }) => <>{[...slips].sort((a, b) => Number(b.key === "safe") - Number(a.key === "safe") || Number(b.status === "open") - Number(a.status === "open")).map((s) => <DaySlip key={s.id} s={s} />)}</>;
 function DaySlip({ s }: { s: Slip | LockedSlip }) {
   const [track, setTrack] = useState(false), n = s.locked ? s.count : s.legs.length;
   const row = { borderTopWidth: 1, borderColor: C.line } as const;
-  return <View style={st.card}><View style={{ padding: 15, gap: 12 }}><Row between><T w="b" size={20}>{s.name}</T><Row style={{ gap: 7 }}><Status s={s.status} /><Soft>Odds</Soft><T w="b" size={23} num>{s.price.toFixed(2)}</T></Row></Row>{!s.locked && s.status === "open" && Date.parse(s.kickoff) > Date.now() && <SlipCode slip={s} />}</View>
+  return <View style={st.card}><View style={{ padding: 15, gap: 12 }}><Row between><T w="b" size={20}>{s.name}</T><Row style={{ gap: 7 }}><Status s={s.status} /><Soft>Odds</Soft><T w="b" size={23} num>{s.price.toFixed(2)}</T></Row></Row>{s.key === "safe" && s.p >= 0.6 && <Soft>The day's {n} strongest picks</Soft>}{!s.locked && s.status === "open" && Date.parse(s.kickoff) > Date.now() && <SlipCode slip={s} />}</View>
     {s.locked ? <Row style={{ ...row, padding: 15 }}><Lock size={16} color={C.soft} /><T>{n} picks for members</T></Row> : s.legs.map((l) => <View key={l.id} style={row}><PickCard p={l} leg /></View>)}
-    <View style={{ ...row, padding: 15, gap: 12 }}><T size={14}>All {n} must land to win. We give that a <T w="b" size={14}>{pct(s.p)}</T> chance, about 1 time in {Math.max(2, Math.round(1 / s.p))}.</T>
+    <View style={{ ...row, padding: 15, gap: 12 }}><T size={14}>All {n} must land to win. We give that a <T w="b" size={14}>{pct(s.p)}</T> chance, about {often(s.p)}.</T>
       {!s.locked && s.status === "open" && Date.parse(s.kickoff) > Date.now() && <Row><BetButton slip={s} /><Btn small kind="line" onPress={() => setTrack(true)}>Track</Btn></Row>}</View>
     {track && !s.locked && <TrackSheet item={{ id: s.id, title: `${n} picks`, label: s.name + " slip", p: s.p, price: s.price }} onClose={() => setTrack(false)} />}</View>;
 }

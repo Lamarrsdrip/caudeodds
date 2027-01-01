@@ -43,7 +43,7 @@ def run(foot: pd.DataFrame, hoops: dict[str, pd.DataFrame], start: str = "2023-0
         for p, o in zip(P.to_dict("records"), T.to_dict("records")):
             opts = pk.football_options(p, o)
             c, v = pk.best_pick(opts), pk.value_pick(opts)
-            menu[o["date"]].append({"id": (o["hg"], o["ag"], len(cards)), "options": opts})
+            menu[o["date"]].append({"id": (o["hg"], o["ag"], len(cards)), "league": o["league"], "options": opts})
             if c:
                 cards.append({**c, "sport": "football", "league": o["league"], "home": o["home"], "away": o["away"], "hs": int(o["hg"]), "as": int(o["ag"]), "day": o["date"], "won": pk.settle(c["market"], o["hg"], o["ag"]) == "won"})
             if v:
@@ -62,12 +62,12 @@ def run(foot: pd.DataFrame, hoops: dict[str, pd.DataFrame], start: str = "2023-0
             for q, o in zip(P.to_dict("records"), T.to_dict("records")):
                 opts = pk.basketball_options(q, o)
                 c = pk.best_pick(opts)
-                menu[o["date"]].append({"id": (o["hp"], o["ap"], -len(cards)), "options": opts})
+                menu[o["date"]].append({"id": (o["hp"], o["ap"], -len(cards)), "league": o.get("league") or "NBA", "options": opts})
                 if c:
                     cards.append({**c, "sport": "basketball", "league": o.get("league") or "NBA", "home": o["home"], "away": o["away"], "hs": int(o["hp"]), "as": int(o["ap"]), "day": o["date"], "won": pk.settle(c["market"], o["hp"], o["ap"]) == "won"})
     C = pd.DataFrame(cards)
     C["id"] = np.arange(len(C))
-    daily, slips = [], {k: [] for k, *_ in pk.SLIPS}
+    daily, slips = [], {"safe": [], "balanced": []}
     for _, g in C[C.p >= pk.STRONG].groupby("day"):
         top = g.assign(rank=g.score + .08 * g.price_known).sort_values("rank", ascending=False).head(pk.DAILY_LIMIT).to_dict("records")
         daily += top

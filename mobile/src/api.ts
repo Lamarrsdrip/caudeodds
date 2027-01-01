@@ -60,6 +60,8 @@ export function useLoad<T>(path: string | null, every?: number) {
 
 const two = (n: number) => String(n).padStart(2, "0"), DAY = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"], MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 export const pct = (p: number | null | undefined) => (p == null ? "–" : Math.round(p * 100) + "%");
+/** A chance in words people feel: "7 times in 10", "1 time in 4". */
+export const often = (p: number) => (p >= 0.5 ? `${Math.min(9, Math.round(p * 10))} times in 10` : `1 time in ${Math.max(2, Math.round(1 / p))}`);
 export const clock = (iso: string) => { const d = new Date(iso); return `${two(d.getHours())}:${two(d.getMinutes())}`; };
 export const date = (iso: string) => { const d = new Date(iso); return `${DAY[d.getDay()]} ${d.getDate()} ${MON[d.getMonth()]}`; };
 /** A day of games runs from 05:00 to 05:00 UTC, the same as on the server. */

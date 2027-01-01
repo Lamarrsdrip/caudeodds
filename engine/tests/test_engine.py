@@ -226,12 +226,18 @@ def test_basketball_only_offers_bets_people_can_find():
         assert [o["market"] for o in pk.basketball_options(q, none)] == ["H", "A"]
 
 
-def test_a_day_of_big_favourites_still_gets_a_safe_slip():
-    """Four short prices only reach about 1.6. That used to mean no Safe slip at all."""
-    day = [{"id": i, "options": [pk._mk("H", p, base="ML"), pk._mk("A", 1 - p, base="ML")]} for i, p in enumerate((.84, .84, .835, .83, .83, .82))]
-    safe = next(s for s in pk.build_slips(day) if s["key"] == "safe")
-    assert len(safe["legs"]) == 4 and 1.5 <= safe["price"] < 1.75 and .45 < safe["p"] < .60
-    assert not [s for s in pk.build_slips(day[:3]) if s["key"] == "safe"]  # Three such games are too few to be worth it.
+def test_safe_is_the_two_strongest_proven_picks():
+    g = lambda i, p, league="NBA", mk="H": {"id": i, "league": league, "options": [pk._mk(mk, p, base="ML" if mk in "HA" else None)]}
+    safe = lambda day, muted=frozenset(): next((s for s in pk.build_slips(day, muted) if s["key"] == "safe"), None)
+    day = [g("a", .80), g("b", .85), g("c", .84), g("d", .79), g("college", .87, "NCAAB"), g("weak", .77), g("goals", .86, "E0", "O25")]
+    s = safe(day)
+    assert [x["id"] for x in s["legs"]] == ["b", "c"]                  # College games and over 2.5 look strong, but were never proved.
+    assert s["p"] == round(.85 * .84, 4) and 1.2 < s["price"] < 1.3
+    assert pk.build_slips(day)[0]["key"] == "safe"                     # Safe is the first slip of the day.
+    assert safe(day, {"H"}) is None                                    # A benched kind of pick stays out.
+    assert safe([g("a", .85), g("weak", .77)]) is None                 # One strong pick alone is not a slip.
+    twice = [{"id": "x", "league": "E0", "options": [pk._mk("1X", .85), pk._mk("U35", .84)]}, g("y", .80)]
+    assert {x["id"] for x in safe(twice)["legs"]} == {"x", "y"}        # Never two picks from the same game.
 
 
 def test_a_day_is_chosen_from_all_its_games(tmp_path, monkeypatch):

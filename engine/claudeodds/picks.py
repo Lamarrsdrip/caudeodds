@@ -121,15 +121,21 @@ def settle(market: str, home: float, away: float) -> str:
 
 # key, name, target odds, lowest odds, most legs, chance band for each leg
 # A 10x "bold" slip was tested too: it lost almost half the stake, so it is left out.
-# Safe goes down to 1.50 because on a day of big favourites four legs only reach about 1.6. It used to be thrown away
-# then, so people saw no Safe slip. On past seasons the lower limit gave 849 slips instead of 776
-# and landed 44.6% instead of 43.8%. Adding a fifth and sixth leg to reach the old limit landed less often.
-SLIPS = (("safe", "Safe", 1.9, 1.5, 4, .62, .90), ("balanced", "Balanced", 4.0, 3.68, 5, .55, .76))
+SLIPS = (("balanced", "Balanced", 4.0, 3.68, 5, .55, .76),)
+
+# Safe is the day's two strongest picks, and only the kind this engine has proved it is good at.
+# Measured on every game from 2017 to 2026, always trained on the past only: two such picks landed
+# 70% of the time, the old Safe (up to four picks around 2 odds) 43%, and the new way was ahead in
+# every season. A third pick brings it down to 58%. Leagues are not ranked: one that did better
+# than promised before 2023 did not do better after, so that was luck.
+SAFE_TYPES = {"1", "2", "1X", "X2", "O15", "U35", "H", "A"}   # who wins, win or draw, over 1.5, under 3.5
+SAFE_UNTESTED = {"NCAAB", "WNBA"}                             # no past games to test on, so never in Safe
+SAFE_LEGS, SAFE_PRICE = 2, 1.08
 
 
-def slip_leg(options: list[dict], lo: float, hi: float, muted: set[str] = frozenset()) -> dict | None:
+def slip_leg(options: list[dict], lo: float, hi: float, muted: set[str] = frozenset(), only: set[str] | None = None, least: float = 1.12) -> dict | None:
     """Strongest option of one match inside the slip's chance band."""
-    ok = [o for o in options if lo <= o["p"] <= hi and o["market"] not in ("12", "X", "U15") and family(o["market"]) not in muted and o["price"] >= 1.12]
+    ok = [o for o in options if lo <= o["p"] <= hi and o["market"] not in ("12", "X", "U15") and (only is None or o["market"] in only) and family(o["market"]) not in muted and o["price"] >= least]
     return max(ok, key=_rank, default=None)
 
 
@@ -140,9 +146,19 @@ def _rank(o: dict) -> float:
     return o["score"] + (.08 if o["price_known"] else 0)
 
 
+def safe_slip(matches: list[dict], muted: set[str] = frozenset()) -> dict | None:
+    pool = [(m["id"], leg) for m in matches if m.get("league") not in SAFE_UNTESTED
+            and (leg := slip_leg(m["options"], BANKER, .90, muted, SAFE_TYPES, SAFE_PRICE))]
+    legs = [{"id": mid, **leg} for mid, leg in sorted(pool, key=lambda x: -_rank(x[1]))[:SAFE_LEGS]]
+    if len(legs) < SAFE_LEGS:
+        return None
+    return {"key": "safe", "name": "Safe", "legs": legs, "price": round(math.prod(g["price"] for g in legs), 2), "p": round(math.prod(g["p"] for g in legs), 4)}
+
+
 def build_slips(matches: list[dict], muted: set[str] = frozenset()) -> list[dict]:
-    """matches: [{id, options}] for one day. One leg per match, strongest first."""
-    out = []
+    """matches: [{id, league, options}] for one day. One leg per match, strongest first. Safe comes first."""
+    safe = safe_slip(matches, muted)
+    out = [safe] if safe else []
     for key, name, target, least, most, lo, hi in SLIPS:
         pool = [(m["id"], leg) for m in matches if (leg := slip_leg(m["options"], lo, hi, muted))]
         pool.sort(key=lambda x: -_rank(x[1]))

@@ -59,11 +59,11 @@ export async function engineRoutes(app: FastifyInstance) {
       }
     }
     let wonSlip = "";
+    const made: ((typeof b.slips)[number] & { day: string })[] = [];
     for (const s of b.slips) {
       if (s.kickoff > now) {
         const day = dayOf(Date.parse(s.kickoff)), r = await slips.updateOne({ id: s.id }, { $setOnInsert: { ...s, day, status: "open", received_at: now } }, { upsert: true });
-        // The owner makes the booking code by hand, so tell them the moment there is something to book.
-        if (r.upsertedCount && s.key === "balanced" && env.ADMIN_EMAIL) queueQuietly("code:" + s.id, { kind: "account", to: env.ADMIN_EMAIL, subject: `Make the SportyBet code for ${day}`, lines: ["The new picks are ready. Tap these on SportyBet, press Book Bet, then paste the code in the admin:", ...s.legs.map((l) => { const w = place(String(l["market"]), String(l["home"]), String(l["away"])); return `${l["home"]} v ${l["away"]}: ${w ? `${w.where}, ${w.tap}` : l["label"]}`; }), "With the code saved, every customer opens the whole slip in one tap."], button: { text: "Paste the code", url: env.SITE_URL + "/admin/picks" } });
+        if (r.upsertedCount) made.push({ ...s, day });
       }
       else {
         // A lost slip stays lost, but its other games still get their result.
@@ -73,6 +73,11 @@ export async function engineRoutes(app: FastifyInstance) {
         await slips.updateOne({ id: s.id }, { $set: { legs, ...(open ? { status: s.status } : {}) } });
         if (open && s.status !== "open") { settled.push(s.id); if (s.status === "won") wonSlip = s.name; await settleBets(s.id, s.status); }
       }
+    }
+    // The owner makes the booking codes by hand, so tell them the moment there is something to book: Safe first, each slip with its own code.
+    for (const day of new Set(made.map((m) => m.day))) if (env.ADMIN_EMAIL) {
+      const list = made.filter((m) => m.day === day).sort((x, y) => Number(y.key === "safe") - Number(x.key === "safe")), names = list.map((m) => m.name).join(" and ");
+      queueQuietly("code:" + list.map((m) => m.id).join("+"), { kind: "account", to: env.ADMIN_EMAIL, subject: `Make the SportyBet code${list.length > 1 ? "s" : ""} for ${day}: ${names}`, lines: ["The new picks are ready. Tap these on SportyBet, press Book Bet, then paste the code in the admin. Each slip has its own code.", ...list.flatMap((m) => [`${m.name}, ${m.legs.length} picks:`, ...m.legs.map((l) => { const w = place(String(l["market"]), String(l["home"]), String(l["away"])); return `${l["home"]} v ${l["away"]}: ${w ? `${w.where}, ${w.tap}` : l["label"]}`; })]), "With the code saved, every customer opens the whole slip in one tap."], button: { text: "Paste the code", url: env.SITE_URL + "/admin/picks" } });
     }
     if (b.scores.length) await matches.bulkWrite(b.scores.map(({ id, ...s }) => ({ updateOne: { filter: { id }, update: { $set: s } } })), { ordered: false });
     await Promise.all([setKv("engine_status", b.status), setKv("engine_seen", now), matches.deleteMany({ kickoff: { $lt: new Date(Date.now() - 400 * 86_400_000).toISOString() } }), matches.deleteMany({ kickoff: { $lt: new Date(Date.now() - 3 * 86_400_000).toISOString() }, state: { $ne: "final" } })]);
